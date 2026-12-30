@@ -1,0 +1,112 @@
+# A window onto an answer, and the answer behind it.
+#
+# A table can hold a million rows and a screen holds thirty. The old bargain was to
+# fetch everything before drawing any of it: 100 000 rows of twenty columns is 139 ms,
+# 2.1 million allocations and 130 MB for one answer (numbers from a row benchmark,
+# since removed). A window onto
+# the same answer is 0.3 ms and 21 thousand allocations, however big the table behind
+# it is. This script is that window: what is held, what is said, and what happens when
+# the scroll reaches the end of what is held.
+#
+# The distinction the whole feature turns on is between two numbers:
+# how many rows the answer has, and how many rows this process happens to
+# be holding.
+
+titlebar 0
+size 1280 800
+connect sqlite files/page.db
+frames 4
+text "CREATE TABLE big (i INTEGER PRIMARY KEY, s TEXT, t TEXT); INSERT INTO big SELECT i, 'v' || i, 'w' || (i % 7) FROM (WITH RECURSIVE q(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM q WHERE i < 5000) SELECT i FROM q);"
+action EXECUTE
+frames 8
+text "SELECT i, s, t FROM big;"
+action EXECUTE
+frames 6
+
+# one window, and the answer's own size next to it. nRows is what the grid can draw;
+# rowsTotal is what the query answered. Five thousand rows arrived; a thousand are here.
+expect sets 1
+expect nRows 1000
+expect rowsTotal 5000
+expect pageFirst 0
+# the sentence names the answer, not the window: a grid looking at a thousand rows of
+# a five-thousand-row query is not holding a partial answer
+expectlabel st.left 5000 rows
+expect stfits 1
+layout
+shot 220-one-window-over-the-answer
+
+# reaching the bottom of what is held asks for the next window. The scroll is what
+# asks: a finger dragging to the end of the rows is the only thing that knows it wants
+# more, and one page per frame means a fast drag fetches at the speed of the drag.
+move 700 650
+wheel -3000 0
+frames 4
+expect nRows 2000
+expect pageFirst 0
+expectcell 1999 1 2000
+# and it stopped there. The rows that arrived are below the fold, so the scroll is no
+# longer at the end of what is held; without re-measuring "at the end" every frame, a
+# query over a table big enough to keep answering would be fetched one page per frame -
+# which is the shape of a bug that looks like a frozen window, so it is asserted by
+# waiting and watching the count stay put.
+frames 20
+expect nRows 2000
+
+# to the end of the answer, one window per drag
+wheel -6000 0
+frames 4
+expect nRows 3000
+wheel -9000 0
+frames 4
+expect nRows 4000
+wheel -12000 0
+frames 4
+expect nRows 5000
+expect rowsTotal 5000
+expect gsatmax 1
+expectcell 4999 1 5000
+# the answer ended; nothing was truncated, so nothing says truncated
+expectlabel st.left 5000 rows
+shot 221-end-of-the-answer
+
+# ordering is asked of the engine. Sorting the rows in hand would sort a page and put
+# an arrow in the header that describes the whole answer, which is the lie: the row
+# twelve pages down would stay twelve pages down.
+clickid results 200 14
+frames 4
+expect nRows 1000
+expect rowsTotal 5000
+expectcell 0 2 v1
+expectcell 1 2 v10
+shot 222-ordered-from-the-engine
+
+# a second click on the same header is descending, and still one window
+frames 40
+clickid results 200 14
+frames 4
+expect nRows 1000
+expectcell 0 2 v999
+shot 223-ordered-descending
+
+# and the ordered answer streams too: the page below this one is asked for in the same
+# order, which is the only way an appended row is not an interleaved one
+move 700 650
+wheel -6000 0
+frames 4
+expect nRows 2000
+expectcell 0 2 v999
+# the 1001st row of that order. It is not v998: the ordering is the engine's byte order
+# over the column, not the counting order, and v999 is the largest of the thousand
+# strings this column holds. Pinning the value is the point - the row that arrived is
+# the row that comes next in the order the answer was asked in, not a row from wherever
+# the next window happened to start.
+expectcell 1000 2 v4599
+
+# the number of rows the Messages tab quotes is the answer's, not the window's: an
+# apology that understates a five-thousand-row query by four thousand is a note nobody
+# can act on
+action SHOW_MSGS
+frames 4
+expect bottomTab 1
+shot 224-messages-quote-the-answer

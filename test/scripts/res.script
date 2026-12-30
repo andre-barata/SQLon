@@ -1,0 +1,175 @@
+# One batch, more than one answer.
+#
+# `select 'adfaf' a; select 'asd' b;` answers with two tables. The engine always
+# returned both; the grid showed one and the messages apologised for the other.
+# This script is the apology's replacement: the second answer is a tab, it is
+# named before it is clicked, and clicking it changes which rows the grid holds.
+
+titlebar 0
+size 1280 800
+connect sqlite files/res.db
+frames 4
+# the tree says which connection is in front, and names the file it is on
+expectroot SQLite (res.db)
+
+move 600 140
+press
+release
+# aliases that are not keywords in any dialect this program has
+text "SELECT 'adfaf' AS c1, 'one' AS src; SELECT 'asd' AS c2, 'two' AS src;"
+action EXECUTE
+frames 6
+
+# both answers are kept, and the first is what is drawn
+expect sets 2
+expect setshown 0
+expect rows 1
+expectcell 0 1 adfaf
+expect nMsg 2
+expect focus 0
+
+# and the second one has a name on screen before anyone reaches for it
+expectlabel settab.0 Result 1
+expectlabel settab.1 Result 2
+expectlabel settab.info Result 1 of 2
+layout
+shot 201-two-answers
+
+# the tab is what the pointer clicks, and the keyboard stays where it was
+clickid settab.1
+frames 6
+expect setshown 1
+expect rows 1
+expectcell 0 1 asd
+expect focus 0
+expectlabel settab.info Result 2 of 2
+expectlabel st.left Result 2 of 2 - 1 row
+# one counter, at the bottom of the window: the Results tab label, the tab row's
+# right end and the grid's bottom edge do not repeat it
+expectlabel bt.results Results
+shot 202-second-answer
+
+# back to the first, so the tabs are a way there and not a one-way door
+clickid settab.0
+frames 6
+expect setshown 0
+expectcell 0 1 adfaf
+shot 203-first-again
+
+# a batch with one answer pays no strip for the feature it is not using
+key a ctrl
+key delete
+text "SELECT 'only' AS third;"
+action EXECUTE
+frames 6
+expect sets 1
+layout
+shot 204-one-answer
+
+# and a failing statement in the middle does not hide the answer before it - but
+# the pane that comes up is the one holding the apology. An answer that arrived and
+# a statement that broke are both true of this batch; the part that needs reading
+# is the sentence, and a pane showing rows while an error sits unread below it is a
+# query that fails silently. The rows are kept, on the other tab, one click away.
+key a ctrl
+key delete
+text "SELECT 'good' AS ok; SELECT * FROM nosuchtable;"
+action EXECUTE
+frames 6
+expect sets 1
+expectcell 0 1 good
+expect nMsg 2
+expect bottomTab 1
+# the same sentence, in the same words, for a batch that both answered and broke
+expectlabel st.left 1 row - the batch also reported an error
+expect stfits 1
+shot 205-answer-and-error
+
+# and the answer is still there when you ask for it
+action SHOW_RESULTS
+frames 4
+expect bottomTab 0
+expectcell 0 1 good
+shot 206-answer-kept
+
+# one failing statement, no answer at all: the same rule, nothing to switch to
+key a ctrl
+key delete
+text "SELECT * FROM alsonosuch;"
+action EXECUTE
+frames 6
+expect sets 0
+expect bottomTab 1
+expect nMsg 1
+expectlabel st.left Query failed - 1 message
+expect stfits 1
+shot 207-only-an-error
+
+# A batch longer than anybody wrote down. A wall at eight answers would not
+# merely hide the ninth: stepping stops, so the statements after the eighth answer
+# never run. Here the twenty-first
+# statement reads a table the nineteenth created - under a capped list that table
+# would not exist, and the messages would apologise for a result nobody had asked
+# to keep.
+key a ctrl
+key delete
+text "SELECT 1; SELECT 2; SELECT 3; SELECT 4; SELECT 5; SELECT 6; SELECT 7; SELECT 8; SELECT 9; SELECT 10; SELECT 11; SELECT 12; SELECT 13; SELECT 14; SELECT 15; SELECT 16; SELECT 17; SELECT 18; SELECT 19; SELECT 20; CREATE TABLE t21 (i INT); INSERT INTO t21 VALUES (21); SELECT i FROM t21;"
+action EXECUTE
+frames 8
+expect sets 21
+expect setOver 1
+# The row overflows by 777 px and one tab step measures 78 px. Both are asserted
+# rather than assumed, so a reader can check that ten presses saturate the row and
+# fourteen certainly do, and a font change fails these two lines before the presses
+# read as an off-by-one. The 777 is what the row measures once its label is the
+# size of its sentence: the old fixed 260 px label left the row a sliver and the
+# overflow with it.
+expect setMax 777
+expect setStep 78
+arrow set right
+arrow set right
+arrow set right
+arrow set right
+arrow set right
+arrow set right
+arrow set right
+arrow set right
+arrow set right
+arrow set right
+arrow set right
+arrow set right
+arrow set right
+expect setOff 777
+expect setsatmax 1
+shot 208-a-batch-that-keeps-going
+# the answer at the end of the batch: the one that used not to exist, because the
+# statements past the eighth answer were never run at all
+clickid settab.20
+frames 6
+expect setshown 20
+expect curIn 1
+expectcell 0 1 21
+expectlabel settab.info Result 21 of 21
+shot 209-the-answer-the-wall-hid
+# and the row followed to it, so an answer being drawn is never off the row that names it
+expect setIn 1
+
+# More answers than the row has tabs for. Every statement ran and every answer was
+# counted; the row keeps a bounded number of them, and the messages say so in a
+# sentence that is not an error - the statements did not break, the row of tabs fell
+# short. Nothing is held that nothing on screen can name.
+key a ctrl
+key delete
+text "SELECT 1; SELECT 2; SELECT 3; SELECT 4; SELECT 5; SELECT 6; SELECT 7; SELECT 8; SELECT 9; SELECT 10; SELECT 11; SELECT 12; SELECT 13; SELECT 14; SELECT 15; SELECT 16; SELECT 17; SELECT 18; SELECT 19; SELECT 20; SELECT 21; SELECT 22; SELECT 23; SELECT 24; SELECT 25; SELECT 26; SELECT 27; SELECT 28; SELECT 29; SELECT 30; SELECT 31; SELECT 32; SELECT 33; "
+action EXECUTE
+frames 8
+expect sets 32
+expect nMsg 34
+action SHOW_MSGS
+frames 4
+expect bottomTab 1
+# not "the batch also reported an error": a kept-out-of-reach answer and a statement
+# that broke are different sentences, and the status bar says which one happened
+expectlabel st.left Result 1 of 32 - 1 row
+expect stfits 1
+shot 210-thirty-three-answers

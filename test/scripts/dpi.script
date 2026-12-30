@@ -1,0 +1,43 @@
+# What the display says a pixel is. The layout works in logical pixels and the
+# framebuffer holds real ones; the glyph atlas is baked for the second, which is the
+# difference between text drawn at that size and text stretched to it.
+# The harness states the scale instead of running on a scaled X display: the number
+# under test is the application's answer to it, not X's.
+titlebar 0
+size 640 400
+connect sqlite files/seed.db
+frames 3
+expect scale 100
+expect fbw 640
+# a size the person sets is 13 logical pixels, and at one pixel per pixel that is
+# all it is
+expectbaked ui 13 13
+expectbaked mono 14 14
+shot 293-one-pixel-per-pixel
+
+# the same window on a display that has twice as many of them: the window keeps the
+# size it was asked for, so the pixels it holds double
+scale 2
+frames 3
+expect scale 200
+expect fbw 1280
+expect fbh 800
+expectbaked ui 13 26
+expectbaked mono 14 28
+# the layout did not move: a row is still the row it was, and the tree still answers
+# a click aimed at it in logical pixels. Tables arrives open with the connection, so
+# the click shuts it - the row count answers either way, and that is the point.
+expect treeRows 6
+clickid explorer 20 30
+frames 2
+expect treeRows 4
+shot 294-the-same-window-twice-the-size
+
+# asked for twice and given twice: back to one, and the atlas is baked again rather
+# than kept at the size of a display the window is no longer on
+scale 1
+frames 3
+expect scale 100
+expect fbw 640
+expectbaked ui 13 13
+shot 295-the-display-changed-its-mind

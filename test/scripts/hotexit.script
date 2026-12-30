@@ -1,0 +1,161 @@
+# Hot exit and the close question, in one session: a tab that becomes dirty
+# writes its backup to the unsaved folder, closing it asks what becomes of the
+# work, and a Save As or a Don't Save retires the copy. A tab that is never
+# dirty never claims a number. The config folder is the one SQLO_CONFIG_DIR
+# moves, so every path below is relative to it, and the folder is fresh for
+# every run - the script counts backups without knowing where they live.
+#
+# The first number the session hands out is 1: 0 means "no number", and a tab
+# that never became dirty never claims one.
+expectbak 1 absent
+text "SELECT 1 AS hotexit;"
+frames 3
+expectbak 1 present
+expectdisk conncfg/unsaved/t0001.sql SELECT 1 AS hotexit;
+expectdisk conncfg/unsaved/t0001.ini modified=1
+tabs
+# Save As writes the work out: the file holds it, the star is gone, the tab
+# takes the file's name, and the backup - which has done its job - is retired.
+action SAVE_AS
+frames 4
+type "files/hotexit.sql"
+key enter
+frames 4
+expect tabpath 17
+expectdisk files/hotexit.sql SELECT 1 AS hotexit;
+expectbak 1 absent
+expect dirty 0
+expectname tab 0 hotexit
+tabs
+# A second tab that becomes dirty claims the next number: numbers are handed
+# out once, and a number a live tab holds is never reissued.
+action NEW_QUERY
+frames 3
+text "SELECT 2 AS hotexit2;"
+frames 3
+expectbak 2 present
+# Closing a tab that holds work asks first: Ctrl+W is the tab's own close
+# command and it walks the same funnel the X walks. The question stands, the
+# tab does not move, and the copy waits for the answer.
+action CLOSE_TAB
+frames 4
+expect modal 1
+expect modaltab 1
+expect tabs 2
+expectbak 2 present
+# "Don't Save" throws the work away, and the copy of it goes with the tab: the
+# unsaved folder is not a graveyard.
+clickid conn.btn.1
+frames 4
+expect modal 0
+expect tabs 1
+expectbak 2 absent
+expectbak 1 absent
+# An empty tab closes silently, with no question and no number spent.
+action NEW_QUERY
+frames 3
+action CLOSE_TAB
+frames 4
+expect modal 0
+expect tabs 1
+# --- the X on the tab asks, and every answer is walked ----------------------
+# The X is the pointer's own way to close: a press on the tab's right edge
+# through the input layer the mouse goes through - not a menu row, not a
+# shortcut. On a tab that holds work the press asks, and the question's three
+# buttons are the three decisions; each answer is walked on its own dirty tab,
+# and the state after the gesture - tab, question, copy - is the claim. The
+# work is typed in with real keystrokes (`type`, the window system's own entry
+# point) and has a copy before the press.
+action NEW_QUERY
+frames 3
+type "SELECT 3 AS hotexit3;"
+frames 3
+expectbak 3 present
+# The press asks; nothing closes, and the copy waits.
+clickid tabs 300 8
+frames 4
+expect modal 1
+expect modaltab 1
+expect tabs 2
+expectbak 3 present
+# Cancel - the keyboard's way out of the question - leaves the tab and its copy
+# exactly where they were.
+key esc
+frames 4
+expect modal 0
+expect tabs 2
+expectbak 3 present
+# The press again, and this time "Don't Save": the tab goes and the copy of the
+# work goes with it.
+clickid tabs 300 8
+frames 4
+expect modal 1
+clickid conn.btn.1
+frames 4
+expect modal 0
+expect tabs 1
+expectbak 3 absent
+# The press again, and this time the work is written out: "Save As..." hands
+# the question's tab to the Save As flow, which opens the path box - seeded
+# with the tab's own name. The box is given up on first: nothing is written,
+# the tab stays, and the copy stays.
+action NEW_QUERY
+frames 3
+type "SELECT 4 AS hotexit4;"
+frames 3
+expectbak 4 present
+clickid tabs 300 8
+frames 4
+expect modal 1
+clickid conn.btn.0
+frames 4
+expect modal 4
+expectfile SQLQuery2
+key esc
+frames 4
+expect modal 0
+expect tabs 2
+expectbak 4 present
+# And the same press followed all the way through: the box takes a name and
+# Enter, the file holds the work, the tab closes, and the copy - which has done
+# its job - is retired.
+clickid tabs 300 8
+frames 4
+expect modal 1
+clickid conn.btn.0
+frames 4
+expect modal 4
+type "files/hotexit4.sql"
+key enter
+frames 4
+expectdisk files/hotexit4.sql SELECT 4 AS hotexit4;
+expectbak 4 absent
+expect tabs 1
+expect modal 0
+expect dirty 0
+# An empty tab's X closes in silence too: no question stands, and no number is
+# spent on it.
+action NEW_QUERY
+frames 3
+clickid tabs 300 8
+frames 4
+expect modal 0
+expect tabs 1
+# A tab holding only whitespace is empty by the backup store's own rule: the
+# number is never claimed for it, and the X closes it in silence too.
+action NEW_QUERY
+frames 3
+type "   "
+frames 3
+expectbak 5 absent
+clickid tabs 300 8
+frames 4
+expect modal 0
+expect tabs 1
+# Exit backs whatever is still in the unsaved folder up and quits; the restart
+# that proves the read-back lives in hotexit1/hotexit2, a fresh process on the
+# same folder. This session ends here.
+action EXIT
+frames 4
+expect modal 0
+expect quit 1

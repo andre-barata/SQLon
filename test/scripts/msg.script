@@ -1,0 +1,88 @@
+# The messages pane: every answer in order, a mark you can copy, and no editing.
+
+titlebar 0
+size 1280 800
+
+connect sqlite files/msg.db
+frames 4
+
+# ------------------------------------- an OK answer and then a failure ------
+# A statement that answers, then one
+# that fails: both belong in the pane, in order - the OK is not a licence to
+# lose the error that came after it. (The TDS backend has the same shape: a
+# mid-batch failure arrives as a dbresults() FAIL, and the executor treats it
+# as the end of the batch, keeping the answers before it.)
+key a ctrl
+key delete
+text "SELECT 1 AS ok_answer;\nSELECT * FROM nosuchtable;\n"
+frames 2
+action EXECUTE
+frames 6
+expect nMsg 2
+expectmsg 0 (1 row returned)
+expectmsg 1 no such table: nosuchtable
+expect bottomTab 1
+shot 314-messages-keep-the-ok-and-the-error
+
+# ------------------------------------- the pane is selectable and copyable --
+# Read-only, but a mark can be drawn: drag across both messages (the drag ends
+# past the end of each line, so the mark runs letter to letter over all of
+# them) and Ctrl+C carries the pane's text to the clipboard, the two messages
+# joined by one newline.
+moveid results 33 10
+press
+moveid results 250 32
+release
+frames 2
+key c ctrl
+expectclip "(1 row returned)\nno such table: nosuchtable"
+
+# Ctrl+A marks the whole pane, and copies the same text again.
+key a ctrl
+key c ctrl
+expectclip "(1 row returned)\nno such table: nosuchtable"
+shot 315-messages-selection-copied
+
+# The pane is read-only: with the keyboard sitting in it, typing must not edit
+# the query behind the pane.
+expect docLen 50
+key x
+key q
+frames 2
+expect docLen 50
+
+# ------------------------------------- a message that is more than one line --
+# A server error arrives as its header and its body: "Msg 15009, ...\nThe
+# object '...' does not exist." msgadd puts one in the pane through the same
+# ui_msg_add every message travels. The mark that follows the pointer resolves
+# to the exact letter it is on, line and all: the hit test hands back the
+# message's own start plus the letter within it, so a mark in a multiline
+# message lands on the line the pointer is on, not back inside the first.
+# These two drags pin it: one inside a single
+# multiline message, one across two messages, and the clipboard must hold the
+# newlines exactly where the pane draws the breaks.
+msgadd 1 "Msg 15009, Level 16, State 1.\nThe object '#tmp1' does not exist."
+frames 2
+expect nMsg 3
+
+# the whole multiline message: press at its first letter, drag past the end of
+# its body line - the mark must span the embedded newline
+moveid results 33 50
+press
+moveid results 900 80
+release
+frames 2
+key c ctrl
+expectclip "Msg 15009, Level 16, State 1.\nThe object '#tmp1' does not exist."
+
+# across two messages: from the second message's first letter down to the
+# multiline message's first line - the copy carries both the body's newline
+# and the newline that joins the messages
+moveid results 33 30
+press
+moveid results 33 50
+release
+frames 2
+key c ctrl
+expectclip "no such table: nosuchtable\n"
+shot 317-messages-multiline-selection

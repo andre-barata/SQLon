@@ -1,0 +1,647 @@
+# SQLon Release - on-demand distributable binaries as a DRAFT GitHub Release.
+# Run it from the Actions tab ("Run workflow"); nothing here fires on push/PR.
+#
+# ---------------------------------------------------------------------------
+# What each job produces (only REAL producers - no placeholder jobs here):
+#
+#   windows-x64   build/win-x64/sqlon.exe via three SEQUENTIAL make invocations
+#                 (winbackend, then windows-tds, then checkwin) on an
+#                 ubuntu-24.04 runner with mingw-w64. One multi-goal
+#                 invocation races under the Makefile's default -j - see the
+#                 step's note. The FreeTDS + OpenSSL backend cross-build
+#                 (~10 min cold) is cached in $HOME/backend-builds/sqlon-winbackend.
+#   windows-arm64 build/win-arm64/sqlon.exe, cross-compiled on an
+#                 ubuntu-24.04 runner with the llvm-mingw toolchain (no distro
+#                 package exists for aarch64-w64-mingw32): the same backend
+#                 cross-build (cached in
+#                 $HOME/backend-builds/sqlon-winbackend-arm64) + the app, gated
+#                 by checkwin.py's PE read-back (machine 0xAA64, import
+#                 allowlist, resources, manifest, version). The artifact is a
+#                 distributable for ARM64 Windows machines; nothing here RUNS
+#                 it - see the blocker note below.
+#   linux-x64     build/linux-x64/sqlon-tds (the desktop GUI binary, X11 + EGL)
+#                 with the SQL Server backend linked STATICALLY from a native
+#                 FreeTDS + OpenSSL build (tools/linuxbackend.sh, ~10 min
+#                 cold, cached in $HOME/backend-builds/sqlon-linux-x64), so
+#                 the shipped binary needs no freetds/openssl packages.
+#                 The ldd gate (make checkldd) fails the job if any
+#                 libsybdb/libssl/libcrypto leaks into the binary. headless
+#                 is deliberately NOT built or shipped here: it is a CI test
+#                 artifact, and ci.yml builds and uploads it on both linux
+#                 archs (with the arm64 MFLAG override); the release job only
+#                 needs the distributable.
+#   linux-arm64   the same on ubuntu-24.04-arm (native arm64 build - the
+#                 backend script has no cross-compile in it, so the same
+#                 script serves both legs), with the arm64 flag override
+#                 from ci.yml (OPT=-O2 -ffp-contract=off - aarch64 emits
+#                 FMA at plain -O2 and contraction moves the glyph-digest
+#                 baseline).
+#   macos-x64     build/macos-x64/sqlon-tds, built natively on macos-15-intel
+#                 with the static FreeTDS + OpenSSL backend (tools/osxbackend.sh -
+#                 the macOS counterpart of linuxbackend.sh, cached the same
+#                 way), checked with the otool gate (make checkldd-mac), then
+#                 stripped and AD-HOC signed. headless is not built as a
+#                 release step or uploaded: same rule as the linux jobs (the
+#                 gate builds it as a prerequisite, which is the gate's input,
+#                 not the release).
+#   macos-arm64   the same on macos-15. The ad-hoc signature is not optional
+#                 there (arm64 macOS refuses to run an unsigned binary at all)
+#                 and it is not a Developer ID signature either: no Apple
+#                 Developer account exists yet, so notarization is deferred and
+#                 Gatekeeper will warn on a downloaded binary (right-click >
+#                 Open runs it anyway). The job strips BEFORE re-signing -
+#                 strip rewrites the file and invalidates the signature the
+#                 linker put on at link time - and gates with
+#                 codesign --verify afterwards.
+#   release       downloads every sqlon-* artifact (headless is left out
+#                 by design), computes sha256sums, and opens
+#                 a DRAFT GitHub Release with `gh` (default GITHUB_TOKEN,
+#                 no extra secrets).
+#
+# Intentionally NOT in the release matrix - blockers, not laziness:
+#   - RUNNING the Windows ARM64 binary: no GitHub-hosted Windows ARM64 runner
+#     exists, so the windows-arm64 job cross-builds and gates the PE but never
+#     executes it. A run-on-ARM64 gate (the pixel battery, the session
+#     harness) needs a self-hosted ARM64 Windows runner; that is the next
+#     step, not this matrix.
+#     (The cross-BUILD used to be listed here as blocked, and it was: the
+#     backend host was hardcoded x86_64 at every layer and OpenSSL 3.0.18
+#     shipped no aarch64-mingw target. That is no longer true -
+#     tools/winbackend.sh takes SQLON_WIN_TRIPLE, the Makefile has a
+#     TRIPLE=win-arm64 leg, and the whole chain is measured end-to-end.)
+#
+# macOS left this list in phase 3 of the port: the EGL/X11 hard-select became
+# RGFW-Cocoa __APPLE__ branches (phases 1-2) and phase 3 added the static
+# backend + the release jobs below. Still not here, for want of a Developer
+# account: .app bundles, a Developer ID signature, and notarization.
+#
+# Tag scheme (workflow_dispatch input `version`):
+#   - version empty  -> dev-<YYYY-MM-DD>-run<run_number> (UTC date + this
+#     run's number, so two same-day runs never collide).
+#   - version given  -> used verbatim as the tag and release title.
+#   - collision      -> if the tag already exists (as a release OR a bare
+#     git tag), "-run<run_number>" is appended and a ::notice is printed.
+#     Appending rather than failing so a re-run of the same version still
+#     produces a release; the notice + the tag itself record what happened.
+#
+# The Windows binaries are signed with an Open Source Developer certificate
+# (subject Open Source Developer Andre Barata), signed manually outside
+# this workflow; the certificate has not yet built enough reputation to
+# bypass SmartScreen, so a first-run warning is still expected. The macOS
+# ones carry an AD-HOC signature only (required to run at all on arm64, and
+# no trust anchor either way) and the Linux ones are unsigned; OS-level
+# warnings on first run are expected there too. Notarization stays deferred
+# until an Apple Developer account exists.
+#
+# Style note: mirrors ci.yml (matrix shape, MFLAG quoting, apt package set
+# with the header->package map rationale, artifact upload convention).
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version/tag (empty -> dev-<date>-run<number>)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  # Never cancel mid-publish: a half-finished release job would leave
+  # artifacts built but no release opened.
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    name: linux-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    # 60 like the windows job: a cold backend build (OpenSSL + FreeTDS,
+    # ~10-15 min on a 4-core runner) plus the app builds has to fit.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+            mflag: ""
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            # Same override as ci.yml: aarch64 emits FMA at plain -O2, and
+            # FMA contraction moves the rasterized glyph digest.
+            mflag: "OPT=-O2 -ffp-contract=off"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python (for tools/mksubset.py's fontTools)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install fontTools (fresh checkout regenerates gen/fonts)
+        run: python -m pip install fonttools
+
+      - name: Install EGL/X11 dev libraries (desktop + headless link prerequisites)
+        # Same package set and rationale as ci.yml: complete header set for
+        # RGFW's X11/EGL path (compile-time headers only - RGFW dlopens
+        # Xcursor/XSync/XShape at runtime).
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1-mesa-dev libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxext-dev
+
+      # Cache key, same reasoning as the windows job's winbackend key: it
+      # hashes tools/linuxbackend.sh (which owns the pinned FreeTDS/OpenSSL
+      # versions and tarball sha256s) plus the Makefile lines that feed the
+      # contract - LBTDS (the prefix) and LBBKFLAGS/LTO (the stamp read-back
+      # the link uses). Hashing the whole Makefile would throw the ~10 min
+      # backend away on every unrelated edit. Exact key, no restore-keys:
+      # linuxbackend.sh verifies tarball hashes but SKIPS library compiles
+      # when the archives exist, so a stale cache would be silently reused.
+      # The key names matrix.arch; the runner's uname -m backs it (the
+      # prefix path is explicit below, so the name never depends on a
+      # default).
+      - name: Compute linuxbackend cache key
+        id: lbkey
+        run: |
+          { grep -E '^LBTDS \?=' Makefile; \
+            grep -E '^(LBBKFLAGS|LTO)\b' Makefile; } | sort -u > "$RUNNER_TEMP/lbkey.txt"
+          echo "key=linuxbackend-ubuntu-24.04-${{ matrix.arch }}-$(uname -m)-$(sha256sum tools/linuxbackend.sh "$RUNNER_TEMP/lbkey.txt" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the native backend (FreeTDS + OpenSSL)
+        uses: actions/cache@v4
+        with:
+          path: ~/backend-builds/sqlon-linux-${{ matrix.arch }}
+          key: ${{ steps.lbkey.outputs.key }}
+
+      # No extra packages needed, verified against the pinned tarballs:
+      # perl ships in the ubuntu-24.04 images (OpenSSL's Configure is perl),
+      # bzip2 too (tar -j for the FreeTDS release asset), and both tarballs
+      # are pre-generated - the FreeTDS tree carries no .y/.l files and
+      # src/Makefile.in invokes neither bison nor flex, so no parser
+      # generators are required.
+      - name: Build the static backend (FreeTDS + OpenSSL, native)
+        run: make linuxbackend LBTDS="$HOME/backend-builds/sqlon-linux-${{ matrix.arch }}"
+
+      # MFLAG must stay one quoted argument: unquoted, make would read
+      # -ffp-contract=off as a -f (makefile) option (same as ci.yml).
+      # SQLO_STATIC_TDS switches the link to the static backend archives and
+      # lands the binary in the triple directory, as sqlon-tds beside the plain
+      # sqlon.
+      # headless is not built here: it is a CI test artifact that ci.yml
+      # builds and uploads on both linux archs; the release only ships sqlon.
+      - name: make sqlon (static SQL Server backend)
+        env:
+          MFLAG: ${{ matrix.mflag }}
+        run: |
+          LB="$HOME/backend-builds/sqlon-linux-${{ matrix.arch }}"
+          if [ -n "$MFLAG" ]; then make sqlon "$MFLAG" SQLO_STATIC_TDS="$LB"; else make sqlon SQLO_STATIC_TDS="$LB"; fi
+
+      # The self-contained gate: the shipped binaries must carry no FreeTDS
+      # or OpenSSL shared library - ldd shows only system libraries (EGL/X11
+      # /glibc/...). Fails the job on libsybdb/libssl/libcrypto or on any
+      # unresolved "not found" entry.
+      - name: ldd gate (no FreeTDS/OpenSSL shared libraries)
+        run: make checkldd SQLO_STATIC_TDS="$HOME/backend-builds/sqlon-linux-${{ matrix.arch }}"
+
+      # Stage under $RUNNER_TEMP, never in the repo: the build dirs hold the
+      # canonical binaries; the release artifact wants the plain name
+      # sqlon-linux-<arch> with no directory prefix (build skill: no ad-hoc
+      # copies inside the repo tree). The static-TDS build lands in the triple
+      # directory, as sqlon-tds.
+      - name: Stage artifacts
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp build/linux-${{ matrix.arch }}/sqlon-tds "$RUNNER_TEMP/dist/sqlon-linux-${{ matrix.arch }}"
+          # Release copies ship stripped (same as Windows WINSTRIPFLAG);
+          # the dev tree keeps symbols - no Linux check queries symbols,
+          # and the ldd gate passes on stripped binaries (measured:
+          # 11.85 -> 5.06 MB, -57%).
+          strip -s "$RUNNER_TEMP/dist/sqlon-linux-${{ matrix.arch }}"
+
+      # The release distributable, named sqlon-* so the release job's
+      # download pattern picks it up. headless is a CI test artifact (ci.yml
+      # builds and uploads it), not a release asset.
+      - name: Upload Linux GUI binary (release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sqlon-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/dist/sqlon-linux-${{ matrix.arch }}
+          if-no-files-found: error
+
+  macos:
+    name: macos-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    # 60 like the linux jobs: the cold backend build (OpenSSL + FreeTDS,
+    # ~10-25 min on a 3-core macOS runner) plus the app builds has to fit.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            # Same labels ci.yml pins (verified in run 50687236017):
+            # macos-13 (the old Intel label) is retired; macos-15-intel is
+            # the current Intel leg and macos-15 the current arm64 leg.
+            runner: macos-15-intel
+            mflag: ""
+          - arch: arm64
+            runner: macos-15
+            # Same mflag ci.yml passes on macos-arm64, carried for structural
+            # parity - NOTE it expands to nothing in mac builds: the mac compile
+            # line is MACCOPT (SIZEOPT, -Os) and OPT is not part of it (OPT
+            # feeds the linux CFLAGS only). So there is no mac-side FMA
+            # override to write - the mac path never compiles at plain -O2 -
+            # and the effective arm64 flags (-Os) are exactly what ci.yml
+            # grades the glyph digest with, so the shipped binary renders as
+            # CI tested it.
+            mflag: "OPT=-O2 -ffp-contract=off"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python (for tools/mksubset.py's fontTools)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install fontTools (fresh checkout regenerates gen/fonts)
+        run: python -m pip install fonttools
+
+      # Cache key, same reasoning as the linux job's: it hashes
+      # tools/osxbackend.sh (which owns the pinned FreeTDS/OpenSSL versions,
+      # the tarball sha256s and the BKCFLAGS default) plus the Makefile lines
+      # that feed the contract - LBTDS (the prefix) and LBBKFLAGS/LTO (the
+      # stamp read-back the link uses). The key names matrix.runner +
+      # matrix.arch + uname -m, so the two mac legs can never share an entry.
+      # macOS ships perl's shasum, not coreutils' sha256sum (the same delta
+      # osxbackend.sh itself documents), so the digest falls back to
+      # shasum -a 256. Exact key, no restore-keys:
+      # osxbackend.sh verifies tarball hashes but SKIPS library compiles when
+      # the archives exist, so a stale cache would be silently reused.
+      - name: Compute macbackend cache key
+        id: mbkey
+        run: |
+          sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+          { grep -E '^LBTDS \?=' Makefile; \
+            grep -E '^(LBBKFLAGS|LTO)\b' Makefile; } | sort -u > "$RUNNER_TEMP/mbkey.txt"
+          echo "key=macbackend-${{ matrix.runner }}-${{ matrix.arch }}-$(uname -m)-$(sha tools/osxbackend.sh "$RUNNER_TEMP/mbkey.txt" | sha | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the native backend (FreeTDS + OpenSSL)
+        uses: actions/cache@v4
+        with:
+          path: ~/backend-builds/sqlon-mac-${{ matrix.arch }}
+          key: ${{ steps.mbkey.outputs.key }}
+
+      # tools/osxbackend.sh takes the prefix as its only positional argument
+      # (PREFIX=${1:-...}; the Makefile's macbackend target passes $(LBTDS)
+      # here) and picks the OpenSSL darwin target from the runner's own
+      # uname -m - both legs build natively, there is no cross leg. The
+      # script's stamp logic rebuilds rather than reuses when BKCFLAGS change.
+      - name: Build the static backend (FreeTDS + OpenSSL, native)
+        run: make macbackend LBTDS="$HOME/backend-builds/sqlon-mac-${{ matrix.arch }}"
+
+      # MFLAG must stay one quoted argument: unquoted, make would read
+      # -ffp-contract=off as a -f (makefile) option (same as the linux job and
+      # ci.yml). SQLO_STATIC_TDS switches the link to the static backend
+      # archives and lands the binary in the triple directory, as sqlon-tds
+      # beside the plain sqlon (SQLO_STATIC_TDS implies SQLO_TDS=1). Only
+      # sqlon-mac is built:
+      # headless is a CI test artifact that ci.yml builds and uploads, not a
+      # release asset - the gate below builds it as a prerequisite, which is
+      # the gate's input, exactly like the linux checkldd.
+      - name: make sqlon-mac (static SQL Server backend)
+        env:
+          MFLAG: ${{ matrix.mflag }}
+        run: |
+          LB="$HOME/backend-builds/sqlon-mac-${{ matrix.arch }}"
+          if [ -n "$MFLAG" ]; then make sqlon-mac "$MFLAG" SQLO_STATIC_TDS="$LB"; else make sqlon-mac SQLO_STATIC_TDS="$LB"; fi
+
+      # The self-contained gate: otool -L must show no libsybdb/libssl/libcrypto
+      # load command - the Mach-O answer to the linux job's ldd gate. It grades
+      # build/macos-<arch>/{sqlon-tds,headless-tds}: headless is a prerequisite
+      # of the target (the gate's input, not the release - it is not uploaded).
+      # Fails the job if the link took a system library after all.
+      - name: otool gate (no FreeTDS/OpenSSL shared libraries)
+        run: make checkldd-mac SQLO_STATIC_TDS="$HOME/backend-builds/sqlon-mac-${{ matrix.arch }}"
+
+      # Stage under $RUNNER_TEMP, never in the repo: the build dirs hold the
+      # canonical binaries; the release artifact wants the plain name
+      # sqlon-macos-<arch> with no directory prefix. The static-TDS build lands
+      # in the triple directory, as sqlon-tds.
+      #
+      # STRIP-BEFORE-SIGN is the ordering that matters: on arm64 macOS ld64
+      # ad-hoc-signs the binary at link time; strip rewrites the file and
+      # invalidates that signature, and a binary with a stale signature will not
+      # run. So: strip first, then re-sign ad-hoc (codesign -s - -f), and the
+      # gate below verifies the result with codesign --verify. x86_64 needs no
+      # signature to run, but the same step signs it ad-hoc too - harmless, and
+      # keeps both legs byte-shaped the same way.
+      #
+      # strip -x is the full-strip choice for the release copy (the linux job's
+      # `strip -s` is GNU strip's strip-all; macOS ships Apple's strip, whose
+      # full-strip flag is -x per the phase-3 plan). The measured size effect
+      # is a first-run CI confirmation item; `strip -S` (debug symbols only)
+      # is the fallback if -x misbehaves on the runner's toolchain.
+      - name: Stage artifacts (strip, then re-sign)
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          BIN="$RUNNER_TEMP/dist/sqlon-macos-${{ matrix.arch }}"
+          cp build/macos-${{ matrix.arch }}/sqlon-tds "$BIN"
+          strip -x "$BIN"
+          codesign -s - -f "$BIN"
+
+      # The signature gate: strip would have invalidated the linker's ad-hoc
+      # signature, and the re-sign above replaces it - this proves the shipped
+      # file's signature verifies. codesign ships with the macOS toolchain
+      # (part of the system/Xcode CLT) on every GitHub-hosted macOS runner.
+      - name: codesign gate (signature valid after strip)
+        run: codesign --verify "$RUNNER_TEMP/dist/sqlon-macos-${{ matrix.arch }}"
+
+      # The release distributable, named sqlon-* so the release job's download
+      # pattern picks it up. headless is a CI test artifact (ci.yml builds and
+      # uploads it), not a release asset.
+      - name: Upload macOS GUI binary (release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sqlon-macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/dist/sqlon-macos-${{ matrix.arch }}
+          if-no-files-found: error
+
+  windows-x64:
+    name: windows-x64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python (for tools/mksubset.py's fontTools)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install fontTools (fresh checkout regenerates gen/fonts)
+        run: python -m pip install fonttools
+
+      - name: Ensure the mingw-w64 toolchain
+        # The ubuntu-24.04 image ships x86_64-w64-mingw32-gcc; the apt
+        # fallback keeps the job working if the image ever drops it. nasm is
+        # optional for winbackend (OpenSSL asm auto-falls back to no-asm) but
+        # is installed when missing so the backend builds the same way either
+        # way. wine ships in the image; checkwin's wine tiers use it when
+        # present and skip-cleanly when not.
+        run: |
+          if ! command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+          fi
+          if ! command -v nasm >/dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends nasm
+          fi
+          x86_64-w64-mingw32-gcc --version | head -1
+
+      # The winbackend cache key hashes tools/winbackend.sh (it owns the
+      # pinned FreeTDS/OpenSSL versions, the tarball sha256s, and the stamps)
+      # plus the Makefile lines that feed it - WINBACKEND (the prefix) and
+      # the WINLTO/WINBKFLAGS contract the link reads back. Hashing the whole
+      # Makefile would throw the ~10 min backend away on every unrelated
+      # Makefile edit. Exact key, no restore-keys: winbackend.sh verifies
+      # tarball hashes but SKIPS library compiles when libssl.a exists, so a
+      # stale cache from different pinned versions would be silently reused.
+      - name: Compute winbackend cache key
+        id: wbkey
+        run: |
+          { grep -E '^WINBACKEND \?=' Makefile; \
+            grep -E '^(WINBKFLAGS|WINLTO)\b' Makefile; } | sort -u > "$RUNNER_TEMP/wbkey.txt"
+          echo "key=winbackend-ubuntu-24.04-x86_64-$(sha256sum tools/winbackend.sh "$RUNNER_TEMP/wbkey.txt" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the cross-built backend (FreeTDS + OpenSSL)
+        uses: actions/cache@v4
+        with:
+          path: ~/backend-builds/sqlon-winbackend
+          key: ${{ steps.wbkey.outputs.key }}
+
+      # Three separate make invocations, deliberately NOT one multi-goal one.
+      # The Makefile injects MAKEFLAGS += -j$(JOBS) by default, and winbackend
+      # is a phony producer of the very files windows-tds/checkwin list as
+      # FILE prerequisites (libsldb.a, libssl.a, libcrypto.a) - make cannot
+      # know a phony goal creates them, so in one parallel invocation
+      # windows-tds started before the backend existed and died with "No rule
+      # to make target .../libsybdb.a" while winbackend kept going (run
+      # 50559476035). Sequential invocations guarantee each goal sees the
+      # previous goal's outputs; the parallelism that matters (inside the
+      # backend build) is the script's own -j. An explicit `make -j1` would
+      # also suppress the injected -j (verified), but per-goal invocations do
+      # not depend on that MAKEFLAGS subtlety. The step's bash runs with -e,
+      # so a failing make stops the chain.
+      - name: make winbackend + windows-tds + checkwin (sequential)
+        run: |
+          make winbackend
+          make windows-tds
+          make checkwin
+
+      - name: Stage artifact
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp build/win-x64/sqlon.exe "$RUNNER_TEMP/dist/sqlon-windows-x64.exe"
+
+      - name: Upload Windows binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: sqlon-windows-x64
+          path: ${{ runner.temp }}/dist
+          if-no-files-found: error
+
+  windows-arm64:
+    name: windows-arm64
+    runs-on: ubuntu-24.04
+    # 60 like the windows-x64 job: a cold backend cross-build (OpenSSL +
+    # FreeTDS, ~10-15 min on a 4-core runner) plus the app has to fit.
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python (for tools/mksubset.py's fontTools)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install fontTools (fresh checkout regenerates gen/fonts)
+        run: python -m pip install fonttools
+
+      - name: Ensure the aarch64-w64-mingw32 cross toolchain (llvm-mingw)
+        # No Ubuntu or Debian package ships an aarch64-w64-mingw32 compiler
+        # (measured 2026-12-29: noble/jammy/plucky/questing and Debian
+        # trixie/bookworm carry only the i686 and x86-64 variants). llvm-mingw
+        # is the pinned clang + mingw-w64 prebuilt toolchain for this target;
+        # the same supply-chain rule tools/winbackend.sh applies to its
+        # tarballs: fixed release, sha256 verified before unpack. One
+        # toolchain compiles OpenSSL, FreeTDS and the app - mixing toolchains
+        # across the three breaks the static link (the app links the backend
+        # archives at -flto).
+        run: |
+          set -e
+          V=20261215
+          F=llvm-mingw-$V-msvcrt-ubuntu-22.04-x86_64.tar.xz
+          curl -sSL -o "$RUNNER_TEMP/$F" \
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/$V/$F"
+          echo "3977993456c53a4347f444c103d84db2dc05a83e358c3a30816601ed1ad6a9a7  $RUNNER_TEMP/$F" | sha256sum -c -
+          mkdir -p "$HOME/llvm-mingw"
+          tar xJf "$RUNNER_TEMP/$F" -C "$HOME/llvm-mingw" --strip-components=1
+          "$HOME/llvm-mingw/bin/aarch64-w64-mingw32-gcc" --version | head -1
+          echo "$HOME/llvm-mingw/bin" >> "$GITHUB_PATH"
+
+      # Cache key, same reasoning as the windows-x64 job's: it hashes
+      # tools/winbackend.sh plus the Makefile lines that feed the arm64
+      # contract - WINT/WINTRIPLE (the target), WINBACKEND's arm64 override,
+      # and the WINLTO/WINBKFLAGS stamp the link reads back. The x64 job's key
+      # keeps hashing the x64 WINBACKEND line alone, and the two cache trees
+      # are separate (the archives are not interchangeable), so the two keys
+      # can never serve each other. Exact key, no restore-keys: the script
+      # verifies tarball hashes but SKIPS library compiles when the archives
+      # exist, so a stale cache would be silently reused.
+      - name: Compute winbackend-arm64 cache key
+        id: wb64key
+        run: |
+          { grep -E '^(WINT|WINTRIPLE)\b' Makefile; \
+            grep -E '^(WINBKFLAGS|WINLTO)\b' Makefile; \
+            grep -E 'winbackend-arm64' Makefile; } | sort -u > "$RUNNER_TEMP/wb64key.txt"
+          echo "key=winbackend-ubuntu-24.04-arm64-$(sha256sum tools/winbackend.sh "$RUNNER_TEMP/wb64key.txt" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the cross-built backend (FreeTDS + OpenSSL, ARM64)
+        uses: actions/cache@v4
+        with:
+          path: ~/backend-builds/sqlon-winbackend-arm64
+          key: ${{ steps.wb64key.outputs.key }}
+
+      # Two sequential make invocations, same reasoning as the windows-x64
+      # job's three (a phony producer cannot satisfy FILE prerequisites in one
+      # parallel invocation). `make checkwin` is NOT in the chain: its wine
+      # tiers EXECUTE the binaries, and wine on an x64 host cannot run an
+      # ARM64 PE - the PE read-back gate below grades what this job can
+      # actually grade.
+      - name: make winbackend-arm64 + windows-tds (sequential)
+        run: |
+          make winbackend-arm64
+          make windows-tds TRIPLE=win-arm64
+
+      # The PE gate: checkwin.py reads the ARM64 binary back - machine 0xAA64,
+      # import allowlist, resources, manifest, version - the same checks the
+      # x64 job's `make checkwin` runs, minus the wine execution tiers.
+      - name: checkwin (PE read-back on the ARM64 binary)
+        run: |
+          python3 tools/checkwin.py build/win-arm64/sqlon.exe \
+            res/icon16.png res/icon32.png res/logo24.png res/logo48.png res/sqlon.ico
+
+      - name: Stage artifact
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp build/win-arm64/sqlon.exe "$RUNNER_TEMP/dist/sqlon-windows-arm64.exe"
+
+      - name: Upload Windows ARM64 binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: sqlon-windows-arm64
+          path: ${{ runner.temp }}/dist
+          if-no-files-found: error
+
+  release:
+    name: draft release
+    # The macos job must be in needs too, or the release can open before the
+    # mac artifacts exist and ship without them (the download below is pattern-
+    # based, so a missing upload fails silently rather than loudly).
+    # The windows-arm64 job must be in needs too, or the release can open
+    # before the ARM64 artifact exists and ship without it (the download below
+    # is pattern-based, so a missing upload fails silently rather than loudly).
+    needs: [windows-x64, windows-arm64, linux, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Checkout is not needed for the artifacts, but gh resolves the
+      # repository through a git context when no --repo is given, and this
+      # job's dist/ has no .git: "failed to run git: fatal: not a git
+      # repository" (release run 50564176833). The explicit --repo flags
+      # below are the primary fix; the checkout makes gh's own git calls
+      # safe regardless.
+      - uses: actions/checkout@v4
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sqlon-*
+          path: dist
+          merge-multiple: true
+
+      - name: Compute sha256sums
+        id: sha
+        run: |
+          cd dist
+          sha256sum sqlon-* | sort -k2 > "$RUNNER_TEMP/sha256.txt"
+          cat "$RUNNER_TEMP/sha256.txt"
+
+      - name: Create the DRAFT release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          # Tag scheme (documented in the header): empty input ->
+          # dev-<UTC date>-run<number>; a collision with an existing release
+          # OR bare tag appends -run<number> and prints a notice.
+          version="$INPUT_VERSION"
+          if [ -z "$version" ]; then
+            version="dev-$(date -u +%Y-%m-%d)-run${GITHUB_RUN_NUMBER}"
+          fi
+          tag="$version"
+          # Collision check through the API, not git ls-remote: gh api is
+          # authenticated with GH_TOKEN, while raw git has no credentials
+          # for a private repo ("could not read Username for
+          # 'https://github.com'", release run 50564176833). Exit 0 means
+          # the tag exists.
+          if gh release view "$tag" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 || \
+             gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
+            tag="${version}-run${GITHUB_RUN_NUMBER}"
+            echo "::notice title=Tag collision::$version already exists; releasing as $tag instead."
+          fi
+
+          {
+            echo "## SQLon $version (draft)"
+            echo
+            echo "Distributable binaries, built by this workflow run."
+            echo
+            echo "**Windows binaries are signed with an Open Source Certificate**"
+            echo "(subject: Open Source Developer Andre Barata). The certificate has not"
+            echo "yet built enough reputation to bypass Windows SmartScreen, so a"
+            echo "first-run warning is still expected - it is not corruption. The"
+            echo "macOS binaries carry an ad-hoc signature only and the Linux ones"
+            echo "are unsigned; OS-level warnings on first run are expected there too."
+            echo
+            echo "| File | SHA-256 |"
+            echo "| --- | --- |"
+            awk '{ printf "| `%s` | `%s` |\n", $2, $1 }' "$RUNNER_TEMP/sha256.txt"
+            echo
+            echo "Run: ${GITHUB_RUN_ID} - ${GITHUB_REF_NAME}"
+          } > "$RUNNER_TEMP/notes.md"
+
+          cd dist
+          gh release create "$tag" sqlon-* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --draft --title "SQLon $version (draft)" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+          echo "::notice title=Draft release created::$tag"

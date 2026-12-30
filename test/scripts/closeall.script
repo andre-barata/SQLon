@@ -1,0 +1,505 @@
+# The batch closings, walked through the gestures a person makes: the File
+# menu's Close All, the tab menu's Close All, Close All Tabs to the Right and
+# Close Other Tabs. None is a second close - every tab in a batch goes through
+# the one close funnel the X and Ctrl+W also go through - so a batch is a
+# queue of that funnel's answers: a tab with nothing to ask about goes in
+# silence, a tab with work in it is made current and asked, and a Cancel ends
+# the queue where it stands. Close Other Tabs walks the same queue with the tab
+# in front protected: every tab but that one is in the walk, and the protected
+# tab keeps its work and its copy whatever the answers say. The question's
+# fourth answer, Don't save any, spends the question for the whole queue: one
+# press discards the tab asked about and every tab the queue still holds, copy
+# and all, and the walk runs to its end.
+#
+# What the walk asserts after every gesture is the authority, not the label: the
+# tab count, which tab is in front while a question stands, and the unsaved
+# folder on disk - a copy retired when the work it held is written out or thrown
+# away, kept while the tab is. The config folder is fresh for the run, so the
+# backup numbers below are the ones the session hands out in order, once each.
+titlebar 0
+size 1280 800
+frames 3
+expect tabs 1
+expect cur 0
+# The saved tab goes under build/files, the folder the battery wipes before the
+# session: a script that saved into it without making it would be asserting about
+# a folder that is not there. mkdir_p makes it twice without complaint.
+mkdir build/files
+
+# --------------------------------------------- the strip: one of each kind --
+# An empty tab (the session's own), a tab that bears work, a tab saved to a file
+# and clean, and a second tab that bears work. The batch has to close all four
+# kinds, and the order matters: the walk goes left to right, so the questions
+# come in the order the tabs stand.
+action NEW_QUERY
+frames 2
+text "SELECT 1 AS a;"
+frames 3
+expectbak 1 present
+action NEW_QUERY
+frames 3
+action SAVE_AS
+frames 4
+expect modal 4
+type "build/files/ca-saved.sql"
+frames 3
+key enter
+frames 4
+expect modal 0
+expect tabpath 24
+expect dirty 1
+action NEW_QUERY
+frames 2
+text "SELECT 2 AS b;"
+frames 3
+expectbak 2 present
+expect tabs 4
+expect cur 3
+expect dirty 2
+
+# ------------------------------- W1: the File menu's Close All, walked ------
+clickid menu.file 10 10
+frames 3
+expect menuOpen 1
+menuitem 0 4                       # Close All: the fourth item that does something
+frames 3
+# The empty tab went in silence. The walk stopped at the first tab that bears
+# work and made it current - the question belongs to a tab the person can see -
+# so the tab in front is the one the question is about, and the strip has one
+# tab fewer than it did.
+expect modal 1
+expect modaltab 0
+expect cur 0
+expect tabs 3
+expectbak 1 present
+expectlabel st.left Closing all tabs: one of them has unsaved text
+# Don't Save: the tab goes and its copy goes with it - the unsaved folder is not
+# a graveyard - and the walk resumes inside that same press. The saved tab went
+# in silence; the walk stopped at the second work-bearing tab and made it
+# current: one question stands, and it is about the tab in front.
+clickid conn.btn.1
+frames 3
+expect modal 1
+expect modaltab 0
+expect cur 0
+expect tabs 1
+expectbak 1 absent
+expectbak 2 present
+# Cancel ends the walk where it stands: the tab keeps its work and its copy,
+# and so does everything behind it. There is nothing behind it here - the tab
+# is the whole strip - and the walk is over: no question stands.
+clickid conn.btn.3
+frames 3
+expect modal 0
+expect tabs 1
+expect cur 0
+expectbak 2 present
+expect dirty 1
+
+# The same walk, completed: the first question is answered with a written file
+# instead. The Save As writes the work out, retires the copy and closes the tab;
+# the walk resumes, asks about the next tab, and Don't Save empties the strip.
+action NEW_QUERY
+frames 2
+text "SELECT 3 AS c;"
+frames 3
+expectbak 3 present
+expect tabs 2
+expect cur 1
+clickid menu.file 10 10
+frames 3
+menuitem 0 4
+frames 3
+expect modal 1
+expect modaltab 0
+expect cur 0
+clickid conn.btn.0                 # Save As...
+frames 3
+expect modal 4                     # the app's own path box: this build has no shell
+type "build/files/ca-b.sql"
+key enter
+frames 4
+expect modal 1                     # the walk resumed and stopped at the next tab
+expect modaltab 0
+expect cur 0
+expect tabs 1
+expectbak 2 absent                 # the written file retired the copy
+expectdisk build/files/ca-b.sql SELECT 2 AS b;
+clickid conn.btn.1                 # Don't Save the last one
+frames 3
+expect modal 0
+expect tabs 0
+expect cur -1
+expectbak 3 absent
+# The app stays open on an empty strip: no tab is made to hold the desk, and
+# nothing was run on the way - the batch closes, it does not query. No live
+# connection stands: the walk asked questions, it never reached for a database.
+frames 3
+expect tabs 0
+expect nlive 0
+
+# ------------------------- W2: the tab menu's Close All, on a mixed strip ---
+action NEW_QUERY
+action NEW_QUERY
+frames 3
+expect tabs 2
+clickid tabs 240 8                 # the second tab
+frames 2
+expect cur 1
+text "SELECT 4 AS d;"
+frames 3
+expectbak 4 present
+rtabclick 0                        # right-click the first tab: its menu carries
+frames 2                          # the same Close All the File menu carries
+expect cur 0
+expect ctxKind 4
+ctxclick 4
+frames 3
+expect modal 1
+expect modaltab 0                  # the work-bearing tab, made current
+expect cur 0
+expect tabs 1
+expectbak 4 present
+clickid conn.btn.1                 # Don't Save: the empty to its left went in
+frames 3                          # silence before it, and nothing stands after
+expect modal 0
+expect tabs 0
+expectbak 4 absent
+
+# ------------------- W3: Close All Tabs to the Right, the clicked tab stays -
+action NEW_QUERY
+action NEW_QUERY
+action NEW_QUERY
+frames 3
+expect tabs 3
+expect cur 2
+clickid tabs 240 8                 # the middle tab bears the work
+frames 2
+text "SELECT 5 AS e;"
+frames 3
+expectbak 5 present
+rtabclick 0
+frames 2
+expect cur 0
+expect ctxKind 4
+ctxclick 5                         # Close All Tabs to the Right
+frames 3
+# The question is about the tab to the right of the clicked one - and about it
+# only: the clicked tab is not in the queue, and it stays in front when the
+# queue is done.
+expect modal 1
+expect modaltab 1
+expect cur 1
+expect tabs 3
+clickid conn.btn.1                 # Don't Save
+frames 3
+expect modal 0
+expect tabs 1                      # the clicked tab and only it
+expect cur 0
+expectbak 5 absent
+
+# ------------------------ W4: a Cancel ends the Right walk where it stands --
+action NEW_QUERY
+action NEW_QUERY
+frames 3
+expect tabs 3
+clickid tabs 400 8                 # the last tab bears the work
+frames 2
+expect cur 2
+text "SELECT 6 AS f;"
+frames 3
+expectbak 6 present
+rtabclick 1
+frames 2
+expect cur 1
+ctxclick 5
+frames 3
+expect modal 1
+expect modaltab 2                  # the tab to the right of the clicked one
+expect cur 2
+expect tabs 3
+clickid conn.btn.3                 # Cancel
+frames 3
+expect modal 0
+expect tabs 3
+expect cur 2
+expectbak 6 present                # the work and its copy stay
+
+# ------------------ W5: nothing to the right is a count of none, not a fuss -
+rtabclick 2                        # the last tab: nothing stands to its right
+frames 2
+expect cur 2
+ctxclick 5
+frames 3
+expect modal 0
+expect tabs 3
+expect cur 2
+expectbak 6 present
+expectlabel st.left Closed 0 tabs to the right
+
+# ------------------- W6: Close All on a strip that bears work, then on none -
+clickid menu.file 10 10
+frames 3
+menuitem 0 4
+frames 3
+expect modal 1                     # the work-bearing tab asks; the two empties
+expect modaltab 0                  # went in silence before it
+expect cur 0
+expect tabs 1
+clickid conn.btn.1
+frames 3
+expect modal 0
+expect tabs 0
+expectbak 6 absent
+# An empty strip closes nothing and says so: the menu is still there, and the
+# answer is a count of none.
+clickid menu.file 10 10
+frames 3
+menuitem 0 4
+frames 3
+expect modal 0
+expect tabs 0
+expectlabel st.left Closed 0 tabs
+expect nlive 0
+
+# ------------------------- W7: Close Other Tabs walks the queue, the tab in
+# front protected -----------------------------------------------
+# Close Other Tabs walks the whole strip, answering one tab at a time. The walk
+# below is a strip of
+# every kind with dirty tabs on both sides of the one in front: the queue starts
+# at the left edge, the protected tab is skipped, and every answer resumes the
+# walk at the same index until the strip holds the protected tab alone.
+action NEW_QUERY
+frames 2
+text "SELECT 7 AS g;"
+frames 3
+expectbak 7 present
+action NEW_QUERY
+frames 2
+action NEW_QUERY
+frames 2
+text "SELECT 8 AS h;"
+frames 3
+expectbak 8 present
+action NEW_QUERY
+frames 2
+text "SELECT 9 AS i;"
+frames 3
+expectbak 9 present
+action SAVE_AS
+frames 4
+expect modal 4
+type "build/files/co-saved.sql"
+frames 3
+key enter
+frames 4
+expect modal 0
+expect tabpath 24
+expect dirty 2
+action NEW_QUERY
+frames 2
+text "SELECT 10 AS j;"
+frames 3
+expectbak 10 present
+expect tabs 5
+expect cur 4
+expect dirty 3
+# The right click on the middle tab makes it current - the tab the menu is
+# opened on is the tab that stays.
+rtabclick 2
+frames 2
+expect cur 2
+ctxclick 3                         # Close Other Tabs
+frames 3
+# The walk started at the left edge and stopped at the first tab that bears
+# work: made current, asked about, the strip one question shorter than the
+# protected tab will ever be.
+expect modal 1
+expect modaltab 0
+expect cur 0
+expect tabs 5
+expectbak 7 present
+expectlabel st.left Closing other tabs: one of them has unsaved text
+# Don't Save: the tab goes and the walk resumes inside that same press - the
+# empty tab to its left goes in silence, the protected tab is stepped past, the
+# saved tab goes in silence, and the walk stops at the next work-bearing tab,
+# which it makes current: the second question stands, and it is about the tab
+# in front. This is the step the old walk never took: one press, one question,
+# and the rest of the strip left standing.
+clickid conn.btn.1
+frames 3
+expect modal 1
+expect modaltab 1
+expect cur 1
+expect tabs 2
+expectbak 7 absent
+expectbak 8 present
+expectbak 10 present
+# Cancel ends the walk where it stands: both work-bearing tabs keep their work
+# and their copies, and the queue is spent.
+clickid conn.btn.3
+frames 3
+expect modal 0
+expect tabs 2
+expect cur 1
+expect dirty 2
+expectbak 8 present
+expectbak 10 present
+# The same strip, walked all the way through this time - and this time the
+# answer is Save As, the third face of the question. The right click makes the
+# left-hand tab current, the walk steps past the one to its right - the only
+# question that stands - and Save As writes that tab's work out, retires its
+# copy, closes it, and resumes the walk at the same index: the walk is spent and
+# the protected tab is the only one left, keeping its work and its copy. This is
+# the resume the close-other walk shares with every batch close - ui_path_apply
+# reads the pending answer, closes the tab, wakes the walk, and the walk still
+# steps past the tab in front.
+rtabclick 0
+frames 2
+expect cur 0
+ctxclick 3
+frames 3
+expect modal 1
+expect modaltab 1
+expect cur 1
+expect tabs 2
+expectbak 10 present
+clickid conn.btn.0                 # Save As...
+frames 3
+expect modal 4                     # the app's own path box: this build has no shell
+type "build/files/co-other.sql"
+key enter
+frames 4
+expect modal 0                     # the saved tab closed and the walk is spent
+expect tabs 1
+expect cur 0
+expect dirty 1
+expectbak 8 present
+expectbak 10 absent                # the written file retired the copy
+expectdisk build/files/co-other.sql SELECT 10 AS j;
+# Close Other Tabs on a strip with nothing to close: the count of none, and the
+# protected tab - the whole strip - unmoved.
+rtabclick 0
+frames 2
+ctxclick 3
+frames 3
+expect modal 0
+expect tabs 1
+expect cur 0
+expectlabel st.left Closed 0 other tabs
+# The tab that stayed is a person's tab like any other: its X asks, and Don't
+# Save empties the strip, so the next walk starts from nothing.
+clickid tabs 140 8
+frames 3
+expect modal 1
+expect modaltab 0
+expect tabs 1
+clickid conn.btn.1
+frames 3
+expect modal 0
+expect tabs 0
+expect cur -1
+expectbak 8 absent
+
+# ------------------------- W8: Don't save any spends the question for the
+# whole queue -------------------------------------------------
+# The question's fourth answer. One press on it discards the tab asked about
+# and every tab the batch queue still holds - their copies go with the tabs,
+# the same deletion the other answers use - and the walk runs to its end in
+# that same press. With no queue behind the question (the X on a tab) it is
+# Don't Save with a longer name: only the tab asked about remains.
+action NEW_QUERY
+frames 2
+text "SELECT 11 AS k;"
+frames 3
+expectbak 11 present
+action NEW_QUERY
+frames 2
+text "SELECT 12 AS l;"
+frames 3
+expectbak 12 present
+action NEW_QUERY
+frames 2
+text "SELECT 13 AS m;"
+frames 3
+expectbak 13 present
+expect tabs 3
+expect cur 2
+expect dirty 3
+# W8a: Close Other Tabs on three work-bearing tabs, one of them protected.
+rtabclick 2
+frames 2
+expect cur 2
+ctxclick 3
+frames 3
+expect modal 1
+expect modaltab 0
+expect cur 0
+expect tabs 3
+expectbak 11 present
+# Don't save any: the tab asked about goes, and the walk resumes under the
+# spent answer - the next work-bearing tab is discarded in silence, its copy
+# with it, the protected tab is stepped past, and the walk is spent. One press,
+# no second question.
+clickid conn.btn.2
+frames 3
+expect modal 0
+expect tabs 1
+expect cur 0
+expect dirty 1
+expectbak 11 absent
+expectbak 12 absent
+expectbak 13 present
+# W8b: the X on a tab carries the button too. No queue stands behind the
+# question, so the answer is Don't Save with a longer name: the tab asked about
+# goes and its copy with it, and the tab behind it - unasked, unqueued - stays.
+action NEW_QUERY
+frames 2
+text "SELECT 14 AS n;"
+frames 3
+expectbak 14 present
+expect tabs 2
+expect cur 1
+clickid tabs 300 8
+frames 3
+expect modal 1
+expect modaltab 1
+expect tabs 2
+expectbak 14 present
+clickid conn.btn.2
+frames 3
+expect modal 0
+expect tabs 1
+expect cur 0
+expect dirty 1
+expectbak 13 present
+expectbak 14 absent
+# W8c: the File menu's Close All on a strip that bears work: the question
+# stands at the first work-bearing tab, and Don't save any empties the strip -
+# every tab in the walk discarded in the one press, the app left open on
+# nothing.
+action NEW_QUERY
+frames 2
+text "SELECT 15 AS o;"
+frames 3
+expectbak 15 present
+expect tabs 2
+expect cur 1
+expect dirty 2
+clickid menu.file 10 10
+frames 3
+menuitem 0 4
+frames 3
+expect modal 1
+expect modaltab 0
+expect cur 0
+expect tabs 2
+expectbak 13 present
+clickid conn.btn.2
+frames 3
+expect modal 0
+expect tabs 0
+expect cur -1
+expectbak 13 absent
+expectbak 15 absent
+expect nlive 0

@@ -1,0 +1,61 @@
+# A SQLite file database, opened the way the dialog opens one, changed, and the
+# change read back off the disk.
+#
+# This is the whole sentence the program owes a person who points it at a file:
+# the form's Browse half names the file (this build has no shell to ask, so the
+# name arrives through the one function the shell's answer goes through - the same
+# half the desktop's dialog answers with), Connect opens it, a statement that
+# changes the database runs against it, and the bytes are in the file the moment
+# the statement finishes. There is no save step: SQLite writes on its own, and
+# `expectdisk` reads the file off the disk to say so - a picture cannot prove
+# that, and neither can a message on the screen.
+
+titlebar 0
+size 1280 800
+frames 2
+
+# the launch rule on an empty folder: the form, as freshstart.script says it is
+startup
+frames 3
+expect modal 3
+
+# the SQLite half of the form, and its Browse button
+mclick type 1
+frames 2
+expect modaltype 1
+expect brOn 1
+# this build has no shell to ask, so the button says so - the refusal is the
+# reason there is no answer, and the box keeps what it had (nothing)
+mclick browse
+frames 2
+expect formErr 1
+# the name the shell would have answered, through the function its answer goes
+# through: the box takes it, the complaint retires
+picked files/proof.db
+frames 2
+expectfile files/proof.db
+expect formErr 0
+shot 402-the-file-the-form-was-pointed-at
+
+# Connect: the dialog closes itself and the tree says which file it is on
+key enter
+frames 5
+expect modal 0
+expectroot SQLite (proof.db)
+expect nlive 1
+
+# a statement that changes the database, run against the file
+text "CREATE TABLE proof (note NVARCHAR(40));\nINSERT INTO proof VALUES ('written-without-a-save');"
+action EXECUTE
+frames 8
+
+# the authority: the bytes are in the file now, with no save step anywhere in
+# between. The table the statement made reads back out of the connection too.
+expectdisk files/proof.db written-without-a-save
+text "SELECT note FROM proof;"
+action EXECUTE
+frames 6
+expect rows 1
+expectcell 0 1 written-without-a-save
+shot 403-the-insert-is-on-the-disk
+dump

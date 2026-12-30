@@ -1,0 +1,117 @@
+# SQLon - the operating system's picker, answered.
+#
+# This build has no shell to ask: sqlo_path_pick returns -1 and the app draws its
+# own path box, which file.script exercises. What can be exercised here, and what
+# broke, is the other half - what the app does with a name the picker handed
+# back. On Windows that half runs every time a menu item is used, and it was not
+# covered: Save As ran the system dialog, and then the app put up its own box
+# headed "Open a query file". The box took its question from wherever the previous
+# dialog had left the modal slot (PATH_ASK_OPEN), and it then asked that question
+# about a file a save dialog has only ever *named*, never written - so it refused
+# a file the user had just saved.
+#
+# `picksave` / `pickopen` hand the app a name as if the picker had answered with
+# it. The OS dialog itself is not in this script, and no assertion here claims
+# anything about it; checkwin is where the dialog's plumbing is checked.
+titlebar 0
+size 1280 800
+connect sqlite files/seed.db
+frames 6
+mkdir build/files
+write build/files/in.sql "SELECT 7 AS seven;"
+
+# one tab, typed into, unsaved: the thing a pick acts on
+text "SELECT 3 AS three;"
+frames 3
+expect tabs 1
+expect dirty 1
+shot 98-picker-start
+
+# ------------------------------------------------------------------ save --
+# A picker that named a file writes it and asks nothing further. The absence of a
+# box is the assertion: a name that is settled is not a question.
+picksave build/files/picked.sql
+frames 3
+expect modal 0
+expect tabpath 22
+expect dirty 0
+expectname tab 0 picked
+expectname path 0 build/files/picked.sql
+expect stfits 1
+shot 99-pick-saved
+
+# The extension is decided in one place, so a name that already has one is not
+# given a second, and one that does not is not left without.
+picksave build/files/twice
+frames 3
+expectname path 0 build/files/twice.sql
+picksave build/files/twice.sql
+frames 3
+expectname path 0 build/files/twice.sql
+expectname tab 0 twice
+shot 100-pick-name-once
+
+# A pick that was refused does open the box - the name is still the thing to fix,
+# and the reason goes under it - but the box asks the question the picker was
+# asked: modalask 1, a Save box, not an Open box.
+picksave build/files/gone/deeper
+frames 3
+expect modal 4
+expect modalask 1
+expect modalfoc 0
+expect pathlen 27
+expect modalerr 1
+expect labclear 1
+expect rowclear 1
+expect errclear 1
+expect btnclear 1
+expect errfits 1
+expect stfits 1
+shot 101-pick-refused-save
+
+# The box that came back is usable: the seeded name is selected, so typing a good
+# one replaces it and Enter writes it.
+type "build/files/fixed.sql"
+frames 3
+expect pathlen 21
+key enter
+frames 4
+expect modal 0
+expectname path 0 build/files/fixed.sql
+expect dirty 0
+shot 102-pick-refusal-fixed
+
+# ------------------------------------------------------------------ open --
+# A picker that named a file that is there opens it, in a tab of its own: an Open
+# that was asked for is not merged into the tab that was in front.
+pickopen build/files/in.sql
+frames 3
+expect tabs 2
+expect cur 1
+expect modal 0
+expectname tab 1 in
+expectname path 1 build/files/in.sql
+expect docLen 18
+expect stfits 1
+shot 103-pick-opened
+
+# A name that is not there keeps the box open, with the name in it and the reason
+# under it - and the box is an Open box, because that is what was asked.
+pickopen build/files/nothere.sql
+frames 3
+expect modal 4
+expect modalask 0
+expect pathlen 23
+expect modalerr 1
+expect labclear 1
+expect rowclear 1
+expect errclear 1
+expect btnclear 1
+expect errfits 1
+expect stfits 1
+shot 104-pick-refused-open
+
+# Nothing was opened by the refusal: the tab in front is still the one that was.
+expect tabs 2
+expect cur 1
+expectname tab 1 in

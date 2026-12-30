@@ -1,0 +1,80 @@
+# SQLon - the explorer's mark is the user's: nothing is highlighted until a
+# click or a key says what to highlight, and the root row's double-click is the
+# plug button's own gesture - the same answer through the same code.
+#
+# Three things are proved here, each by the gesture a person would make and the
+# state the program is actually left in:
+#   (a) a fresh launch on the seeded folder marks no row - the saved rows are
+#       there and the marked row is none of them (treeSel), which the pixels
+#       confirm: no band under the first row;
+#   (b) a click on a row marks it, a click on another marks that one, and a
+#       click on empty space marks nothing;
+#   (c) the plug on a shut row connects it, and a double-click on the live root
+#       shuts it again - the same way the plug's disconnect does. The authority
+#       is the connection itself: the slot count, the rows the tree holds and
+#       the greyed list, not a highlight or a label.
+
+titlebar 0
+size 1280 800
+frames 3
+
+# The fixture's file connection lives in conndb/, and a script that names a
+# folder it has not made is asserting about a machine it does not have: the
+# same folder box.script and conn.script make before they need one.
+mkdir conndb
+
+# --------------------------------------------- (a) a fresh launch marks nothing
+expect treeRows 3                # the three saved rows are where the file left them
+expect offRows 3
+expect treeSel -1                # the widget state: no row is marked
+expect offSel -1                 # ... so the marked row is not a shut one either
+expect treeown -2                # ... and no connection owns a mark: there is none
+
+# ------------------------------------------- (b) a click marks what it lands on
+clickid explorer 60 13           # the first saved row's name
+frames 2
+expect treeSel 0                 # the click marked it
+expect offSel 0                  # ... and it is the first saved record
+shot 501-a-click-marks-a-row
+clickid explorer 60 35           # the second saved row's name
+frames 2
+expect treeSel 1
+expect offSel 1
+clickid explorer 60 100          # empty space below the rows
+frames 2
+expect treeSel -1                # empty space marks nothing
+
+# ------------------------- (c) the root row's double-click is the plug button --
+# First the plug on a shut row, pressed the way a person presses it: the file
+# needs no password, so it connects on the spot.
+clickid explorer 262 13
+frames 10
+expect nlive 1                   # the connection is open: the slot, not a label
+expect treeRows 6                # the tree grew: the live root and its three folders
+expect treeSel -1                # and opening a connection marks nothing
+expect offSel -1
+
+# The same row's way back: a double-click on the root is the plug's disconnect,
+# and the state after it is the state the plug's disconnect leaves.
+move 60 71                       # the live root's name
+dbl
+frames 10
+expect nlive 0                   # the connection is shut again
+expect treeRows 3                # the tree is back to the three saved rows
+expect treeSel -1                # the closed connection marks nothing
+expect offRows 3
+shot 503-dbl-root-shut-it
+
+# And once more, so the double-click's answer is shown to be the same answer
+# twice over: the plug connects, the double-click shuts, the plug connects.
+clickid explorer 262 13
+frames 10
+expect nlive 1
+move 60 71                       # back to the root's name: the plug's own position
+                                 # would make the first press of the pair a double
+                                 # click with it, and the pair would answer twice
+dbl
+frames 10
+expect nlive 0
+expect treeRows 3
+expect treeSel -1

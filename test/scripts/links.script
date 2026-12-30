@@ -1,0 +1,145 @@
+# Several connections open at once. The explorer is where they all are: one tree per
+# connection, in the order they were opened. The toolbar's right-hand end names the one
+# the tab in front of you is talking to, which is the other half of the feature: a
+# window with three servers open has to say which one "run this" means.
+#
+# The rule this script holds: an editor tab has one connection for its life, and a
+# connection never grows a tab by itself - a second connection is a second tree in the
+# explorer, and a window on it is a hand. Two tabs may sit on the same connection, and
+# nothing you click in the Object Explorer moves a tab from one server to another.
+titlebar 0
+size 1280 800
+# SQLite creates a file but not a folder, so a connection to a name in a folder that
+# is not there fails for a reason that has nothing to do with what is being tested.
+mkdir linkdb
+connect sqlite linkdb/one.db
+frames 3
+expect nlive 1
+expect tabs 1
+action NEW_QUERY
+frames 2
+# A tab made while a connection is open starts on that connection: a new query window
+# silently aimed at the first server in the list is a query that fails somewhere the
+# person is not looking.
+expect tabconn 0
+connect sqlite linkdb/two.db
+frames 3
+# The new connection does not grow a window: the tab that was typing keeps the
+# connection its query was written against, and two.db stands in the explorer with
+# a tree of its own. A window on it is a hand - and the connection root's button
+# is the plug that shuts it, so the opening lives in the row's menu.
+expect nlive 2
+expect tabs 2
+expect cur 1
+expect curconn 0
+expect tabconn 0
+expectlabel tool.connlabel Connected: SQLite (one.db)
+shot 289-two-connections-one-tree
+tree
+rtreeclick SQLite (two.db)
+frames 2
+ctxclick 0
+frames 4
+expect tabs 3
+expect cur 2
+expect curconn 1
+expect tabconn 1
+expectlabel tool.connlabel Connected: SQLite (two.db)
+
+# ------------------------------------------------- the tab says which one -----
+# Tabs made on two connections. Each keeps the one it was written on: the toolbar's
+# right-hand end is the sentence that says so, and it is rebuilt from the state every
+# frame, so an assertion on the label is an assertion on the tab.
+# Tabs are 160 px wide, so x=40 is the first and x=400 the third.
+clickid tabs 40 8
+frames 3
+expect cur 0
+expect curconn 0
+expect tabconn 0
+expectlabel tool.connlabel Connected: SQLite (one.db)
+shot 290-the-other-tab-the-other-server
+clickid tabs 400 8
+frames 3
+expect cur 2
+expect curconn 1
+expect tabconn 1
+expectlabel tool.connlabel Connected: SQLite (two.db)
+
+# ------------------------------------------------ what a click does not do ---
+# A marked row says which connection it belongs to. Selecting a row in the other
+# connection's tree does not move the tab: the tab keeps the connection it was made on,
+# because the query in it was written against that one. The row says what you are
+# looking at, not what your query talks to.
+clickid tabs 40 8
+frames 3
+expect curconn 0
+expect tabconn 0
+clickid explorer 60 13
+frames 3
+expect treeown 0
+expect curconn 0
+expect tabconn 0
+# row 4, not row 2: each file connection carries its three folders straight under
+# its own row, so the second connection sits three rows below the first's root.
+clickid explorer 60 101
+frames 3
+expect treeown 1
+expect curconn 0
+expect tabconn 0
+expectlabel tool.connlabel Connected: SQLite (one.db)
+shot 291-a-row-belongs-to-a-connection
+
+# ------------------------------------------ two tabs, one connection --------
+# What a tab never does is change connection. What it can do is share: a second tab on
+# the same server, each with its own text and its own results.
+action NEW_QUERY
+frames 2
+expect tabs 4
+expect tabconn 0
+text "SELECT 1;"
+action EXECUTE
+frames 4
+expect tabconn 0
+expectlabel tool.connlabel Connected: SQLite (one.db)
+
+# --------------------------------------------- one of them, not all of them --
+# Disconnect answers the connection the tab in front is on. Closing every tree to answer
+# one click would throw away the work the explorer exists to show.
+action DISCONNECT
+frames 3
+# The tab that lost its connection does not quietly adopt another one. It says it is not
+# connected - and names the connection it lost, because the tab keeps its memory of it:
+# the query is still there to be run somewhere, and somewhere is one.db.
+expect nlive 1
+expect tabconn -1
+expectlabel tool.connlabel Not connected - one.db
+# And running a query in it does not refuse and does not grab a stranger: hot exit
+# remembers the connection this tab last ran on, and the query reopens that one -
+# a tab holding work is exactly the case the memory exists for. The reopened
+# connection takes the slot the closed one left, not the one that stayed open.
+action EXECUTE
+frames 4
+expect nlive 2
+expect tabconn 1
+expectlabel st.left 1 row
+shot 292-the-tab-answers-for-itself
+# The tab that was made on the connection that stayed open still answers for its own.
+# The surviving connection took over the closed one's slot when it closed, so it is
+# slot 0 now; the reopened one sits in the slot it asked for.
+clickid tabs 400 8
+frames 3
+expect curconn 0
+expect tabconn 0
+expectlabel tool.connlabel Connected: SQLite (two.db)
+tree
+# Two connections now - the reopened one and the one that stayed open - and the file
+# IS the database, so each carries its three folders straight under its own row.
+expect treeRows 8
+shot 293-one-answered-one-left
+
+# The connection that failed to open is not one of them: a half-open slot would be a
+# row in the explorer that opens nothing.
+connect tsql nosuchhost master sa secret
+frames 3
+expect nlive 2
+expect curconn 0

@@ -1,0 +1,177 @@
+# The saved connections that are not open, at the bottom of the Object Explorer:
+# drawn back, carrying a plug on the row's right edge, and one press of that plug
+# from being a connection again.
+#
+# This is where a connection is found again. The explorer already lists the open
+# ones, so a second place to look - a list inside the Connect dialog, which is what
+# this replaced - is a place that has to be opened to find out what is shut.
+#
+# What the three saved records in the fixture are chosen for: a SQLite file needs no
+# secret, so its plug connects on the spot; a SQL Server record with SQL
+# authentication cannot hold its password (the file has no line for one and the
+# reader rejects a line that tries to add one), so its plug opens the dialog with
+# the record in it and the caret in the one box that is empty; and the third record
+# is a long name, which is where a row that shortens what it shows has to give the
+# whole thing back - here by tooltip.
+#
+# What is asserted, in order: the rows read as the saved records and are greyed;
+# pressing a row's plug opens it, and pressing its name does not; a saved file's row
+# names the file rather than the path and the hover gives the path back; the context
+# menu connects and forgets; and an open connection's plug closes that connection.
+titlebar 0
+size 1280 800
+frames 3
+expect nlive 0
+expect conns 3
+expect conndisk 3
+expect offRows 3
+expect treeRows 3
+# The file is named, not pathed: conndb/one.db is conndb/one.db in the record, and
+# one.db on the row. Nothing on the row says "(disconnected)": the row is drawn back
+# and carries a plug, which is two indications and the sentence was a third.
+expectname tree 0 one.db
+expectname detail 0
+expectname tree 1 lab01 · SQLon demo
+
+# ------------------------------------------------- the name is not the button -
+# Clicking the row selects it and nothing else. The name says which connection this
+# is; only the plug says what happens to it. A row that connected when someone meant
+# to look at it would connect before they had decided.
+clickid explorer 60 13
+frames 4
+expect nlive 0
+expect offRows 3
+expect offSel 0
+
+# ------------------------------------------------------ the path it left out --
+# The name is short because the pane is 280 px and a path is mostly directories. The
+# hover gives the path back: held over the row past the tooltip delay, the box says
+# the record's own file, in full.
+move 60 71                    # window coordinates: the pane starts at y=58, so this is row 0
+frames 40                     # longer than the 550 ms tooltip delay, as every hover test is
+expect tipOn 1
+expectname tip 0 conndb/one.db
+shot 307-the-path-the-name-left-out
+move 640 400
+frames 3
+expect tipOn 0
+
+# The plug on a shut row says what pressing it does, in the plug's own word:
+# this connection is shut, so the button is the open - and the box sits with
+# the button it explains, flush with its right edge, not at the pane's left.
+treehover one.db
+frames 40
+expect tipOn 1
+expectname tip 0 Connect
+expecttip one.db
+move 640 400
+frames 3
+expect tipOn 0
+
+# The other way a row leaves something out: a server's name that is simply wider
+# than the pane. "localhost\SQLEXPRESS · Wide World Importers" is what the record
+# says and the drawer cuts it with no sign, which is the one state in this fixture
+# where two rows could begin the same way. Hovering says the whole name. A row that
+# fits gets no tooltip: the name is already the whole answer.
+move 60 115                   # row 2: 58 + 2 + 2*22
+frames 40
+expect tipOn 1
+expectname tip 0 localhost\SQLEXPRESS · Wide World Importers
+shot 308-a-name-too-wide-for-the-pane
+move 60 13
+frames 3
+expect tipOn 0
+
+# ------------------------------------------------- the record that is enough --
+# A file carries everything a connection needs, so the plug on the row's right edge
+# is the whole answer (and it is the only place on the row that answers at all). The explorer sits at x=0 and is 280 wide, the row band is 22 px, so
+# the button on the first row is reached at 262,13 relative to the pane - which is
+# 71,13 in window coordinates, and clickid speaks the pane's coordinates. The rows are
+# 22 px apart, so the second row's button is at 262,35 and the third's at 262,57.
+clickid explorer 262 13
+frames 4
+expect nlive 1
+expect offRows 2
+# The tree holds one open tree and two shut rows: the open one first, in the
+# order connections were made, then the saved ones. The open tree is not one
+# row tall - the file IS its database, so the three folders hang straight off the
+# connection row and there is no database row between them and the greyed ones.
+expect treeRows 6
+expectname tree 0 SQLite (one.db)
+expectname tree 1 Tables
+expectname tree 2 Views
+expectname tree 3 Programmability
+expectname tree 4 lab01 · SQLon demo
+expect offSel -1
+expectlabel tool.connlabel Connected: SQLite (one.db)
+shot 301-one-click-and-it-is-a-connection
+
+# ------------------------------------------- the record that is not enough ----
+# Nothing was kept that could serve as a password, so the click does not try the
+# server with an empty one and report a failure the person caused by clicking. It
+# opens the form the record is already half of, at the box that is empty.
+# row 4, not row 1: the open file's three folders sit between the connection's root
+# and the first greyed row, so everything below them moved down 22 px rows.
+clickid explorer 262 101
+frames 3
+# offSel names the saved record, not the row's place in the greyed list: the list
+# leaves out the connections that are open, so the two numberings part company as
+# soon as one is connected - which is how this row became record 1 rather than 0.
+expect offSel 1
+expect modal 3
+expect modaltype 0
+expect modalauth 0
+expect modalfoc 4                     # the password box
+expectname field 1 lab01
+expectname field 2 1433
+expectname field 3 sa
+expectname field 5 SQLon demo
+expectname field 4
+shot 302-the-form-with-the-record-in-it
+key esc
+frames 3
+expect modal 0
+expect nlive 1
+expect offRows 2
+
+# ------------------------------------------------- what the row says about it -
+# The third record is the longest name in the fixture, and a long name is where a row
+# that shows less than it knows gets caught. Right-clicked, its menu is two items:
+# open it, or stop remembering it.
+rclick 60 176                  # row 5 in the window's coordinates: 58 + 2 + 5*22 + 6
+frames 3
+expect offSel 2
+
+# ------------------------------------------------------- forgetting one ------
+# The context menu on a shut row. Two items: open it, or stop remembering it.
+expect ctxKind 1
+expect ctxItems 2
+ctx
+shot 304-the-menu-on-a-shut-connection
+ctxclick 1
+frames 4
+expect ctxKind 0
+expect conns 2
+# ...and on disk, in the same breath: a connection that is forgotten in the window
+# and back tomorrow is a row that comes back to be forgotten again.
+expect conndisk 2
+expect offRows 1
+# the open file's root, its three folders, and the one saved row left
+expect treeRows 5
+expectname tree 4 lab01 · SQLon demo
+shot 305-one-forgotten-and-the-file-with-it
+
+# ------------------------------------------------- closing one of them again --
+# The other half of the button: an open connection's row carries Disconnect, and it
+# closes that connection and not whichever one the tab in front happens to be on.
+clickid explorer 262 13
+frames 4
+expect nlive 0
+# Both survivors are greyed now: the file that was just open is a saved connection
+# like the other one, and the forgotten one is gone from the list entirely.
+expect offRows 2
+expect treeRows 2
+# The tab that lost its connection keeps its memory of it: the label names the
+# file the tab is no longer connected to, not just that it is not connected.
+expectlabel tool.connlabel Not connected - one.db
+shot 306-the-row-closes-its-own-connection

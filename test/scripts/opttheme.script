@@ -1,0 +1,130 @@
+# SQLon - the editor's inks follow the Options dialog's theme switch at runtime.
+# The palette is one shared symbol the dialog switches (th_set_theme); the
+# syntax inks the editor paints are read from it every draw, so pressing OK
+# re-colours the text at once - the operator's report was that the editor kept
+# the scheme it was born in until the program restarted. The walk: type SQL with
+# keywords, types, a string-free comment (every ink kind the light scheme moves),
+# shoot; open Options, press Light, press OK, shoot; open again, press Dark,
+# press OK, shoot. The walk asserts its own pictures with expectpix, over the
+# editor's own rectangle: the light shot's inks must differ from the first dark
+# one's (they moved without a restart), and the last dark shot must be
+# pixel-identical to the first (the round trip lands home). Run with
+# SQLO_CARET_SOLID so the blink is not the one pixel that moves on a clock the
+# script does not control. The walk also pins the three surfaces whose pressed
+# blue the operator reported unreadable under black text in the light scheme -
+# the pressed menu row, the Options OK, the save prompt's Save As - in both
+# schemes: dark keeps the dim blue itself, light carries the pale sky variant,
+# and neither may show the other's.
+titlebar 0
+size 1280 800
+text "CREATE TABLE t (id INTEGER PRIMARY KEY, word TEXT, note NVARCHAR(100));\nSELECT word FROM t WHERE id = 1; -- trailing comment\n"
+frames 3
+dump
+shot ink-dark-1
+# the top strip carries the scheme's own chrome, never the class brush's night:
+# the band the operator reported over the light theme is gone from the surface,
+# and the strip's colour is the assertion that keeps it gone (the Win32 ring
+# around the surface is painted by the WM_NCPAINT case, which has no surface to
+# assert on - this is the surface half of the same promise; the ring's own
+# geometry is the style's, untouched by the reverted WM_NCCALCSIZE attempt).
+expectcolor ink-dark-1 2d2d30 atleast 1000 0 0 1279 24
+expectcolor ink-dark-1 000000 never 0 0 0 1279 32
+# the dark half of the three surfaces: the pressed blue on dark is the dim
+# blue itself (0f4e80), and not a pixel of the light scheme's pale variant
+# (9ec9ed) or of the old dim light blue (005a9e) may appear on them.
+clickid menu.file 10 10
+frames 30
+move 58 40
+press
+frames 8
+shot press-dark
+move 640 400
+release
+key esc
+frames 6
+action OPTIONS
+frames 20
+shot ok-dark
+action MODAL_CANCEL
+frames 8
+action CLOSE_TAB
+frames 20
+shot save-dark
+action MODAL_CANCEL
+frames 8
+expectcolor press-dark 0f4e80 atleast 2000 8 30 200 54
+expectcolor press-dark 9ec9ed never 8 30 200 54
+expectcolor ok-dark 0f4e80 atleast 300 703 430 767 448
+expectcolor ok-dark 9ec9ed never 703 430 767 448
+expectcolor save-dark 0f4e80 atleast 300 469 345 547 363
+expectcolor save-dark 9ec9ed never 469 345 547 363
+action OPTIONS
+frames 8
+optpick 0 1
+frames 4
+action OPTIONS_OK
+frames 8
+shot ink-light
+expectcolor ink-light fafafb atleast 1000 0 0 1279 24
+expectcolor ink-light 000000 never 0 0 0 1279 32
+# the editor's own rectangle, two text rows below the tab strip: the inks and
+# the paper under them must have moved with no restart between the two shots.
+# The rows are the first two - the caret's row is the third and the walk leaves
+# the editor unfocused at the end, which moves the caret and its row's highlight
+# but nothing in these two.
+expectpix ink-dark-1 ink-light diff 330 88 1270 129
+# and the inks themselves: the light scheme's keyword ink on the paper, and not
+# one pixel of the dark scheme's keyword ink left - the pair is the bug the
+# operator reported (the paper moved, the inks did not). The ink is pinned at
+# the curve's top coverage, not at the exact palette color by habit: the light
+# scheme bakes its atlas on the blended gamma (NG_GAMMA_LIGHT_MIX of the way
+# from the dark exponent to the mirror's), and the pin moves with that curve -
+# the 50% blend's exponent lands full coverage at 254 rather than 255
+# (256*(255/256)^1.178 = 254.8; the dark curve's 255.4 is the only exponent
+# that lands 255), so the ink's strongest pixels are one level under #0046a0,
+# #0147a0 on this paper - the side of the palette the full mirror landed on
+# too (254.2). The rect is the editor's own text rows, so it legitimately
+# carries glyph coverage; the pin names the ink as the curve draws it, and a
+# later gamma tunable moves it with the curve.
+expectcolor ink-light 0147a0 atleast 5 330 88 1270 129
+expectcolor ink-light 569cd6 never 330 88 1270 129
+# and the light half of the same three surfaces: the pressed blue is the pale
+# sky variant (9ec9ed) - the dark ink reads on it - and not a pixel of the old
+# dim blue (005a9e) or of the dark scheme's pressed blue (0f4e80) remains.
+clickid menu.file 10 10
+frames 30
+move 58 40
+press
+frames 8
+shot press-light
+move 640 400
+release
+key esc
+frames 6
+action OPTIONS
+frames 20
+shot ok-light
+action MODAL_CANCEL
+frames 8
+action CLOSE_TAB
+frames 20
+shot save-light
+action MODAL_CANCEL
+frames 8
+expectcolor press-light 9ec9ed atleast 2000 8 30 200 54
+expectcolor press-light 005a9e never 8 30 200 54
+expectcolor ok-light 9ec9ed atleast 300 703 430 767 448
+expectcolor ok-light 005a9e never 703 430 767 448
+expectcolor save-light 9ec9ed atleast 300 469 345 547 363
+expectcolor save-light 005a9e never 469 345 547 363
+action OPTIONS
+frames 8
+optpick 0 0
+frames 4
+action OPTIONS_OK
+frames 8
+shot ink-dark-2
+# and the round trip lands home: the same rectangle is the same pixels again.
+expectpix ink-dark-1 ink-dark-2 same 330 88 1270 129
+# and the round trip brings the dark inks back with it.
+expectcolor ink-dark-2 569cd6 atleast 5 330 88 1270 129

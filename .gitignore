@@ -1,0 +1,39 @@
+# build outputs. One directory per target triple (build/<os>-<arch>/, e.g.
+# build/linux-x64/); every configuration of a triple lives there, suffixed
+# (headless-tds, asan_*, ...). Stray build-* directories are deliberately
+# NOT ignored - if one appears it is a bug or a scratch folder, not an output.
+/build/
+gen/
+
+# scratch a script run makes wherever the headless binary was started from; the
+# fixtures with similar names under test/ are anchored differently on purpose
+/conndb/
+/files/
+/args/
+
+*.o
+*.obj
+*.d
+*.exe
+
+# the tools import each other; python leaves the byte-code beside them
+__pycache__/
+
+# runtime trace the headless/session runs drop beside the binary
+sqlodbg.log
+
+# agent/tool scratch dirs: nothing under them is part of the repo
+/.agent/
+/.pi/
+/.git_old/
+
+# local-only secret vectors: never commit env files, certs or keys
+*.env
+.env*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# test/conn/connections.ini is a clean fixture (the format has no password
+# key); local variants with real passwords must stay untracked

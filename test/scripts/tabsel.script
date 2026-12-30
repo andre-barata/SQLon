@@ -1,0 +1,175 @@
+# The explorer follows the tab. A tab switch restores the tree under the
+# connection the new tab rides: the node that connection was last marked at,
+# or its root when it was never marked. The mark belongs to the CONNECTION,
+# not to the slot it happens to sit in - a connection that moves down a slot
+# when one above it closes carries its mark with it.
+#
+# What is proved here, in order:
+#   (a) two connections each remember their own marked row, and switching tabs
+#       back and forth restores each one (expecttreesel names the marked row;
+#       treeown says which connection owns it);
+#   (b) the switch itself runs nothing: the message and row counts of every tab
+#       are the same before and after a whole sequence of switches - a tab
+#       switch highlights, it does not execute;
+#   (c) a connection that was never marked comes back at its root: the tree is
+#       there to be restored, and the root is the place it starts from;
+#   (d) the mark outlives the slot: closing the connection above shifts the
+#       marked one down a slot, and its mark - and the tab's claim on it -
+#       survive the shift;
+#   (e) a tab whose connection is no longer live follows no tree: there is no
+#       tree under it to restore, nothing is built or run to fill the absence,
+#       and the mark that was on screen stays where it was. The label says who
+#       the tab is not connected to, and the database box is the file's to fill
+#       or leave empty - a file is its own database, so it is empty.
+#
+# Row arithmetic: the pane starts at y=58 and rows are 22 px, so row n sits at
+# 2 + n*22 + 11 in the pane's own coordinates (see sqltree.script). A SQLite
+# file connection carries its three folders straight under its own row and its
+# Tables folder arrives open, so a file with one table is five rows. Tabs are
+# 160 px wide, so x=40 is the first tab and x=200 the second.
+titlebar 0
+size 1280 800
+frames 3
+# SQLite creates a file but not a folder: the connection to a name in a folder
+# that is not there fails for a reason that has nothing to do with the walk.
+mkdir linkdb
+
+# --------------------------------------- (a) two connections, two own marks --
+connect sqlite linkdb/a.db
+frames 3
+expect nlive 1
+expect tabs 1
+expect tabconn 0
+expect treeSel -1                # a fresh tree marks nothing
+# A table of its own to mark: the query runs on the connection the tab rides,
+# and the explorer refreshes itself under a statement that changes the catalog.
+text "CREATE TABLE widget_a (id int);"
+action EXECUTE
+frames 6
+expect treeRows 5                # root, Tables (open), widget_a, Views, Programmability
+clickid explorer 60 57           # the widget_a row: 2 + 2*22 + 11
+frames 2
+expect treeSel 2
+expect treeown 0                 # the mark belongs to the first connection
+expecttreesel widget_a
+expect nMsg 1                    # the CREATE, and nothing else so far
+# The second connection stands in the explorer; a tab of its own is a hand.
+connect sqlite linkdb/b.db
+frames 3
+expect nlive 2
+expect tabs 1                    # the new connection grows no window
+rtreeclick SQLite (b.db)
+frames 2
+ctxclick 0                       # New Query: a tab that starts on b.db
+frames 4
+expect tabs 2
+expect tabconn 1
+text "CREATE TABLE widget_b (id int);"
+action EXECUTE
+frames 6
+expect treeRows 10               # a.db's five rows, then b.db's five
+clickid explorer 60 167          # the widget_b row: 2 + 7*22 + 11
+frames 2
+expecttreesel widget_b
+expect treeown 1
+expect nMsg 1                    # the CREATE on b.db's tab, and nothing else
+
+# ------------------------------------- (a)+(b) the switch restores each own mark
+# From here the walk is nothing but tab switches, and the counts below are the
+# ones a switch must leave untouched: no message is added, no row is run, no
+# connection is opened. nMsg is the current tab's message count, and a connect
+# leaves its "Connected." sentence on the tab that was in front when it ran:
+# tab 0 holds the CREATE widget_a and that sentence for b.db (2), and tab 1
+# holds only its CREATE widget_b (1) - the c.db connect below lands on tab 0,
+# which is the tab in front at the time, not on the tab being created.
+expect nRows 0                   # no result set anywhere: nothing has been run
+clickid tabs 40 8                # tab 0: a.db
+frames 3
+expect cur 0
+# a.db comes back at the row it was last marked at
+expecttreesel widget_a
+expect treeown 0
+expect nMsg 2
+expect nRows 0
+clickid tabs 200 8               # tab 1: b.db
+frames 3
+expect cur 1
+# b.db comes back at its own row, not a.db's
+expecttreesel widget_b
+expect treeown 1
+expect nMsg 1
+expect nRows 0
+clickid tabs 40 8                # and back again: the marks are remembered, not redrawn
+frames 3
+expecttreesel widget_a
+expect nMsg 2
+shot 810-two-connections-each-remembers-its-mark
+
+# ------------------------------ (c) a connection that was never marked: its root
+connect sqlite linkdb/c.db
+frames 3
+expect nlive 3
+rtreeclick SQLite (c.db)
+frames 2
+ctxclick 0
+frames 4
+expect tabs 3
+expect tabconn 2
+clickid tabs 440 8               # tab 2: c.db - never marked, nothing to come back to
+frames 3
+expect cur 2
+# ... so the root is the place it comes back at
+expecttreesel SQLite (c.db)
+expect treeown 2
+expect nMsg 0                    # this tab never ran anything
+shot 811-never-marked-comes-back-at-its-root
+
+# ---------------------------------------- (d) the mark outlives the slot it was in
+# b.db's mark sits in slot 1. Switching through both tabs and closing the
+# connection in front of tab 0 (a.db, slot 0) shifts b.db down to slot 0: the
+# connection keeps its tree and its mark, the tab keeps its claim on the
+# connection, and the mark - keyed to the connection, not the slot - is still
+# there when the tab asks for its tree again.
+clickid tabs 200 8               # tab 1: b.db, widget_b marked
+frames 3
+expecttreesel widget_b
+clickid tabs 40 8                # tab 0: a.db, widget_a marked
+frames 3
+expecttreesel widget_a
+action DISCONNECT                # closes a.db - the connection tab 0 was on
+frames 3
+expect nlive 2
+expect tabconn -1                # tab 0 lost its connection and keeps its text
+expectlabel tool.connlabel Not connected - a.db
+# a file is its own database: the box stays empty
+expectcombo tool text= sel=-1 n=0
+expect treeRows 9                # b.db's five rows and c.db's four; a.db's tree is gone
+clickid tabs 200 8               # tab 1: b.db, now in the slot the closed one left
+frames 3
+expect cur 1
+# the mark followed the connection down the slots
+expecttreesel widget_b
+expect treeown 0                 # ... and b.db is slot 0 now: the mark says so
+shot 812-the-mark-outlived-the-slot-it-was-in
+
+# ----------------------------- (e) a disconnected tab follows no tree at all ----
+# The mark on screen is b.db's widget_b row. Switching to the disconnected tab
+# must change nothing: no tree exists under it, so there is nothing to restore,
+# and nothing is built or run to fill the absence - the row count, the message
+# count and the mark are all left exactly where the switch found them.
+expect nMsg 1                    # tab 1's own history: its CREATE, nothing else
+clickid tabs 40 8
+frames 3
+expect cur 0
+# tab 0's own history: the CREATE widget_a, the "Connected." sentences b.db and
+# c.db left on the tab that was in front for each, and the disconnect itself
+expect nMsg 4
+# the mark stays: nothing was restored over it
+expecttreesel widget_b
+expect treeRows 9
+expect nRows 0
+shot 813-a-disconnected-tab-follows-no-tree
+clickid tabs 200 8
+frames 3
+expect nMsg 1                    # tab 1's count is untouched by the round trip
+expecttreesel widget_b

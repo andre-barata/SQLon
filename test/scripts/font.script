@@ -1,0 +1,251 @@
+# SQLon - the editor's text size, changed while the program is running.
+#
+# The size is a runtime setting, not a compile-time one: Ctrl+= makes it bigger,
+# Ctrl+- smaller, Ctrl+0 back to
+# the default. The size belongs to the window rather than to the tab - it is about
+# the eyes reading the query, not about the query - so every tab has it and a tab
+# opened afterwards inherits it.
+#
+# What is asserted here, and why each one is a fact rather than a formality:
+#
+#   * every step lands on a size the mono face is actually baked at (NG_MONO_SIZES
+#     = 12, 14, 16, 18, 20, 24). The text layer answers a request for a size it does
+#     not hold by drawing the nearest one it has, so a control that counted pixels
+#     would print 15 and show 14. `edbaked` says the number in the status line is
+#     the number being painted. 16 -> 18 -> 20 -> 24: that last step is four px,
+#     because the steps are the sizes that exist and not a fixed increment.
+#   * the ends of that list are where stepping stops. A press past the bottom leaves
+#     12 px there and says so; it does not wrap to the top or ask for 11 px that
+#     nothing draws.
+#   * the layout followed the number: row height, character width and the editor's
+#     line-number gutter all move, and the caret is still on screen at 24 px.
+#   * the results grid does not follow. It is a grid of the engine's rows, not of
+#     the query text, and its own column widths are the same numbers at every editor
+#     font size.
+#   * the numpad's own +, - and 0 do the same three things. They are separate keys,
+#     not the characters '+' and '-': a numpad reports itself, and numlock decides
+#     what its characters mean. A binding written for the character alone would
+#     leave Ctrl+numpad 0 doing nothing while claiming, in the menu, that the size
+#     can be put back.
+#   * the shortcut does not type. A window system delivers the character a key
+#     types as an event of its own, between the press and the release; under Ctrl a
+#     letter becomes a control code and is dropped, but a digit or a sign has no
+#     control form, so Ctrl+0 arrives as the command *and* as a '0'. The query keeps
+#     the bytes it had.
+#   * a tab opened after the change inherits it and a tab opened before it keeps it.
+#   * the Edit menu offers the same three things the keys do, with the bindings
+#     spelled beside them: a menu item that promises a shortcut the app does not
+#     implement is a lie with a picture next to it. And every menu bar dropdown
+#     draws as many rows as its definition lists, each label fitting its column.
+titlebar 0
+size 1280 800
+connect sqlite files/font.db
+frames 6
+
+# the table the query below reads, made through the connection: Id, Name and
+# City, ten names the LIKE matches. The grid the font steps around is the
+# query's own projection - three columns, ten rows - and its widths are the
+# numbers the assertions below pin.
+text "CREATE TABLE Person (Id INTEGER, Name NVARCHAR(50), City NVARCHAR(30));\nINSERT INTO Person VALUES (1, 'Abel', 'Redmond');\nINSERT INTO Person VALUES (2, 'Abercrombie', 'Renne Iron');\nINSERT INTO Person VALUES (3, 'Achong', 'Oxnard');\nINSERT INTO Person VALUES (4, 'Ahamed', 'Kenmore');\nINSERT INTO Person VALUES (5, 'Alapati', 'Portage');\nINSERT INTO Person VALUES (6, 'Albrecht', 'Redmond');\nINSERT INTO Person VALUES (7, 'Alencar', 'Oxnard');\nINSERT INTO Person VALUES (8, 'Alles', 'Kenmore');\nINSERT INTO Person VALUES (9, 'Alcorn', 'Portage');\nINSERT INTO Person VALUES (10, 'Allport', 'Redmond');"
+action EXECUTE
+frames 8
+
+text "SELECT Id, Name, City FROM Person WHERE Name LIKE 'A%' ORDER BY Name;"
+action EXECUTE
+frames 6
+expect edfont 16
+expect appfont 16
+expect edbaked 1
+expect gutterCol 56
+expect firstCol 91
+expect edlineh 21
+expect edcharw 9
+expect edgutter 46
+shot 121-font-as-shipped
+
+# -------------------------------------------------------------- bigger -----
+key = ctrl
+frames 3
+expect edfont 18
+expect edbaked 1
+key = ctrl
+frames 3
+expect edfont 20
+key = ctrl
+frames 3
+expect appfont 24
+expect edfont 24
+expect edbaked 1
+expect edlineh 30
+expect edcharw 13
+expect edgutter 50
+shot 122-font-24
+
+# the top of the list. Another press says it is the top rather than asking for
+# 26 px the atlas cannot draw, and the sentence it says fits the status bar.
+key = ctrl
+frames 3
+expect edfont 24
+expect stfits 1
+# on a keyboard with no unshifted +, Ctrl++ is Ctrl+Shift+=: the same answer
+key = ctrl shift
+frames 3
+expect edfont 24
+expect stfits 1
+
+# -------------------------------------------------------------- smaller ----
+key - ctrl
+frames 3
+expect edfont 20
+key - ctrl
+key - ctrl
+key - ctrl
+key - ctrl
+frames 3
+expect appfont 12
+expect edfont 12
+expect edbaked 1
+shot 123-font-12
+# the bottom of the list
+key - ctrl
+frames 3
+expect edfont 12
+expect stfits 1
+# the layout moved with the number rather than the number alone
+expect edlineh 16
+expect edcharw 7
+expect edgutter 44
+
+# the grid stayed where it was: those two are the results grid's own row-number
+# column and first data column, measured from the grid's font, which none of the
+# above touches
+expect gutterCol 56
+expect firstCol 91
+
+# ------------------------------------------------------------- default -----
+key 0 ctrl
+frames 3
+expect appfont 16
+expect edfont 16
+expect edlineh 21
+expect edcharw 9
+expect edgutter 46
+expect stfits 1
+shot 124-font-back-to-default
+key 0 ctrl
+frames 3
+expect edfont 16
+expect stfits 1
+
+# ------------------------------------------------------------- numpad -----
+key padplus ctrl
+frames 3
+expect edfont 18
+key padplus ctrl
+frames 3
+expect edfont 20
+key padminus ctrl
+frames 3
+expect edfont 18
+key pad0 ctrl
+frames 3
+expect edfont 16
+expect stfits 1
+
+# ------------------------------------------------------ not a keystroke, twice --
+# Running a query hands focus to the grid, and typing where nothing is typed goes
+# nowhere no matter how the app answers it. The editor has to hold the keyboard
+# before this says anything about what a keystroke does to the query.
+click 600 120
+frames 2
+expect focus 0
+expect docLen 69
+keydown 0 ctrl
+char '0'
+keyup 0 ctrl
+frames 3
+expect edfont 16
+expect docLen 69
+keydown = ctrl
+char '='
+keyup = ctrl
+frames 3
+expect edfont 18
+expect docLen 69
+key 0 ctrl
+frames 3
+expect edfont 16
+expect docLen 69
+
+# the size is the window's: a tab opened after the change starts at it, and the
+# tab opened before the change has it too
+key - ctrl
+frames 3
+action NEW_QUERY
+frames 3
+expect tabs 2
+expect edfont 14
+expect appfont 14
+expect edbaked 1
+clickid tabs 40 15
+frames 3
+expect cur 0
+expect edfont 14
+expect edbaked 1
+shot 125-both-tabs-14
+
+# ---------------------------------------------------------- menu bar -----
+# Every dropdown, opened in turn. Two things can only be measured while a menu is
+# shown, because the panel and its rows get their geometry as they are laid out:
+#
+#   * menumatches - as many rows as the menu's own definition lists. That count used
+#     to be a number typed by hand beside the item array, and the two drifted the
+#     moment an item was added: the Edit menu was showing 8 of its 11, the other
+#     three sitting in the source, in the shortcut table and in the measured width
+#     of the panel, and nowhere on screen.
+#   * menufits - every label fits the column it is drawn in. The viewmodel cuts a
+#     label that is too long, the cut lands in the middle of a word, and nothing on
+#     screen says so: "Make Text Bigg..." reads as a name, not as something
+#     missing. It stays true only if the panel's measurement charges what the
+#     drawing spends - the icon column included, whether or not the item carries an
+#     icon to put in it.
+clickid menu.file 10 10
+frames 3
+expect menuOpen 1
+expect menumatches 1
+expect menufits 1
+key esc
+frames 2
+clickid menu.edit 10 10
+frames 4
+expect menuOpen 1
+expect menumatches 1
+expect menufits 1
+shot 126-edit-menu
+key esc
+frames 2
+# the Query menu is the widest of the five: longest labels, longest shortcuts. This
+# is the shot in which a panel measured for less than the drawing spends shows
+clickid menu.query 10 10
+frames 3
+expect menuOpen 1
+expect menumatches 1
+expect menufits 1
+shot 127-query-menu
+key esc
+frames 2
+clickid menu.conn 10 10
+frames 3
+expect menuOpen 1
+expect menumatches 1
+expect menufits 1
+key esc
+frames 2
+clickid menu.help 10 10
+frames 3
+expect menuOpen 1
+expect menumatches 1
+expect menufits 1
+key esc
+frames 3
+expect menuOpen 0

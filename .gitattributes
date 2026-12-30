@@ -1,0 +1,16 @@
+# SQLon - .gitattributes
+# Every text file is stored in the repository with LF line endings and checks
+# out LF on every platform. Without this, any checkout with core.autocrlf=true
+# (the GitHub Windows runner image sets it globally) writes text files as CRLF,
+# and the byte-level gates break on the converted bytes even though the source
+# did not change: tools/check_shaders.py hashes ng_shaders_dx11.h for the DXBC
+# freshness check (NG_DXBC_SRC_SHA256), and a CRLF checkout reports a stale
+# blob. The index has always been LF-only (git ls-files --eol: 292 i/lf, 7
+# i/-text), so this attributes file normalizes nothing that is not already
+# normalized - it just pins the checkout side.
+#
+# text=auto: git sniffs binary content (NUL in the first bytes) and leaves
+# those files alone - the fonts, PNGs and the .ico under res/ stay byte-exact.
+# eol=lf: text files check out LF regardless of the user's core.autocrlf or
+# core.eol settings, on every platform.
+* text=auto eol=lf

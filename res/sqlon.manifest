@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <!-- asInvoker: run at the privilege the user already has. A manifest without a
+       requestedExecutionLevel does not mean "inherit" - it means the loader falls
+       back to heuristics, which for an executable whose name suggests an installer
+       can end in a UAC prompt and a token that is not the one the process asked
+       for. It also leaves file and registry virtualisation available, so writes to
+       a protected folder appear to succeed and then are not there. A console that
+       reads a database file from wherever the user put it wants none of that. -->
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+
+  <!-- The renderer scales its geometry and glyph atlas by the monitor DPI, so
+       the process has to be told the real resolution instead of having a 96 DPI
+       bitmap stretched over it. Per-monitor where the OS supports it, system
+       aware otherwise. -->
+  <asmv3:application xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
+    <asmv3:windowsSettings xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings"
+                           xmlns:ws2="http://schemas.microsoft.com/SMI/2016/WindowsSettings">
+      <dpiAware>pm</dpiAware>
+      <ws2:dpiAwareness>per-monitor-aware,system</ws2:dpiAwareness>
+    </asmv3:windowsSettings>
+  </asmv3:application>
+
+  <!-- Common controls v6: not used for widgets (we draw everything), but it is
+       what makes the shell draw our icon and taskbar entry normally. -->
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls"
+                        version="6.0.0.0" processorArchitecture="*"
+                        publicKeyToken="6595b64144ccf1df" language="*"/>
+    </dependentAssembly>
+  </dependency>
+</assembly>

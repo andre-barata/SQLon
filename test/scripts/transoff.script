@@ -1,0 +1,91 @@
+# Transitions OFF: the contract is that nothing is computed. The setting is
+# read by the ramp's progress (ng_expand_q) and by the hover cross-fade
+# (ui_vm_hover) - both live in the widget archives - while the desktop loop's
+# liveness read (ui_anim_live) lives in the application. One symbol, one copy:
+# a per-TU copy let the archives keep animating after the setting went off
+# while the application's pool read quiet, so the loop parked and the widgets
+# were redrawn only at the caret's cadence - the seg pill creeping forward a
+# little per caret blink, the dialog's grow and the lists' expand frozen
+# part-way. This walk pins the contract with pictures of the run's own frames:
+# with the setting on, the ramp runs (two frames of the same open differ);
+# with it off, the widget draws its final state on the first frame and the two
+# frames are identical - the pill and the panel at their landed place, the
+# list fully extended, on both themes. shotq is the shot without the baseline
+# line and without the settle: these pictures belong to this run's expectpix
+# comparison, and the ramp's own motion is the subject, so neither picture
+# waits for it to land.
+titlebar 0
+size 1280 800
+frames 2
+# ---------------- normalize the start: dark scheme, transitions on ----------
+# The battery runs each script over the config the run left behind, and this
+# walk's first claim - the ramp runs with the setting on - is only true if the
+# setting is on and the scheme is the one the dark half asserts over. Open the
+# dialog, put both back, and commit; a run that arrives here already at dark/on
+# changes nothing (a pick on the cell already on starts no slide).
+action OPTIONS
+frames 8
+optpick 0 0
+optpick 2 0
+action OPTIONS_OK
+frames 8
+# ---------------- the setting on: the ramp runs ----------------
+connect sqlite files/seed.db
+frames 20
+expect connopen 1
+tddb seeddb
+frames 2
+clickid tool.dbcombo 20 10
+move 640 500
+frames 1
+shotq on-f1
+frames 20
+shotq on-f2
+expectpix on-f1 on-f2 diff
+frames 20
+click 640 500
+frames 3
+# ---------------- commit the setting off ----------------
+action OPTIONS
+frames 8
+optpick 2 1
+action OPTIONS_OK
+frames 8
+# ---------------- off, dark: the pill and the panel land at once ----------
+action OPTIONS
+frames 2
+optpick 0 1
+shotq offpill-f1
+frames 20
+shotq offpill-f2
+expectpix offpill-f1 offpill-f2 same 405 198 875 470
+key esc
+frames 3
+# ---------------- off, dark: the list opens fully extended ----------------
+clickid tool.dbcombo 20 10
+move 640 500
+frames 1
+shotq offdb-f1
+frames 20
+shotq offdb-f2
+expectpix offdb-f1 offdb-f2 same
+click 640 500
+frames 3
+# ---------------- off, light: the same claim on the other theme -----------
+action OPTIONS
+frames 8
+optpick 0 1
+action OPTIONS_OK
+frames 8
+action OPTIONS
+frames 2
+optpick 0 0
+shotq lightpill-f1
+frames 20
+shotq lightpill-f2
+expectpix lightpill-f1 lightpill-f2 same 405 198 875 470
+key esc
+frames 3
+# and nothing is in flight: no ramp left to wake a loop for
+expect toolanim 0
+expect dbcanim 0

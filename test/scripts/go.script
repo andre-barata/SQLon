@@ -1,0 +1,168 @@
+# The batch separator: a script cut into sends.
+
+# GO is not a statement - no engine accepts it - it is an instruction to the tool that
+# reads the script, and this program is that tool. These lines walk what a cut changes:
+# the answers arrive in pieces and keep their order, an error stops its own batch and not
+# the script, the line the gutter marks belongs to the script rather than to the fragment
+# the engine was handed, a count repeats the batch that just ended, a count that will not
+# be honoured is refused in words, and the two spellings of GO that are not separators -
+# inside a string literal, and followed by something else on the line - stay letters.
+
+titlebar 0
+size 1280 800
+
+connect sqlite files/seed.db
+frames 4
+
+# -------------------------------------- three sends, one answer each --------
+text "SELECT 1 AS one;\nGO\nSELECT * FROM NoSuch;\nGO\nSELECT 2 AS two;\nGO\n"
+frames 2
+action EXECUTE
+frames 8
+expect sets 2
+expect nMsg 3
+# The record's line, 0-based: the failure is on the script's third line, which is the
+# second send. The engine was given a batch whose first line is that statement, so a line
+# number taken from the engine would mark the first line of the script instead.
+expect errLine 2
+expectmsg 0 (1 row returned) - result 1 of 2
+expectmsg 1 no such table: NoSuch
+expectmsg 2 (1 row returned) - result 2 of 2
+shot 270-three-sends-and-the-line-that-failed
+
+# (The word is painted as a keyword, by the same question the cut asks: a control the
+# person types, coloured like a name, would read as data. That is visible in the shot
+# above: the two GO lines are drawn in the keyword colour and the word `go` inside a
+# name is not.)
+
+# ------------------------------------------------- the count repeats -------
+text "SELECT 7 AS seven;\nGO 3\n"
+frames 2
+action EXECUTE
+frames 8
+expect sets 3
+expect nMsg 3
+expectmsg 2 (1 row returned) - result 3 of 3
+shot 271-a-batch-sent-three-times-is-three-answers
+
+# ------------------------------------------ a count that will not be kept ---
+text "SELECT 1;\nGO 0\nSELECT 2;\n"
+frames 2
+action EXECUTE
+frames 8
+expect nMsg 3
+expectmsg 1 GO must be followed by a positive integer from 1 to 1000; the batch was sent once.
+expect errLine 1
+expect sets 2
+shot 272-the-count-is-refused-in-words-on-the-line-that-asked
+
+# ------------------------------------- GO where it is only letters ---------
+# A line break inside a string literal, and the separator's spelling inside it: the cut
+# is lexical, so this is one statement and one answer, and the newlines are in the value.
+text "SELECT 'a\nGO\nb' AS x;\n"
+frames 2
+action EXECUTE
+frames 8
+expect sets 1
+expect rows 1
+expect nMsg 1
+shot 273-a-separator-inside-a-string-is-letters
+
+# GO followed by something else on its line is text, and the engine is the one that says
+# what it makes of it - the program does not guess at a meaning the person did not write.
+text "SELECT 1;\nGO SELECT 2;\n"
+frames 2
+action EXECUTE
+frames 8
+expect sets 1
+expect nMsg 2
+expect errLine 1
+expectmsg 1 near "GO": syntax error
+shot 274-go-followed-by-a-statement-is-a-statement
+
+# ------------------------- USE ends its own batch ---------------------------
+# A line whose first word is USE ends its batch as if a GO followed it: the USE
+# runs alone and the line after it starts fresh - no GO typed. SQLite has no USE,
+# so the statement on its own line fails there; that it fails alone, and the
+# SELECT after it still runs and answers, is the proof the cut happened without a
+# GO. (A server answers USE the way it runs a database switch, and the toolbar's
+# combobox says which database is current - that half is the live-server tier's.)
+text "USE Northwind\nSELECT * FROM Person;\n"
+frames 2
+action EXECUTE
+frames 8
+expect sets 1
+expect nMsg 2
+expectmsg 0 near "USE": syntax error
+expectmsg 1 (10 rows returned)
+shot 318-use-ends-its-own-batch
+
+# ---------------- the dialog's own list paints above its buttons -------------
+# The connect dialog's Database list is an overlay now, drawn after the whole
+# view model: the dialog's Connect/Cancel buttons are children of the modal node
+# and paint after the node's onDraw, so a list drawn with the box would hang
+# under them. This is the repro it pins - the password filled, then the
+# Database combobox expanded - as one shot plus the state that explains it: the
+# form up, the list open, the rows covering the button band. The password is a
+# filler word; no credential belongs in a script.
+action CONNECT
+frames 3
+expect modal 3
+mclick auth 0
+frames 2
+expect modalauth 0
+mclick field 4
+frames 1
+expect modalfoc 4
+type "hunter2"
+frames 2
+key tab
+frames 1
+expect modalfoc 5
+dbpop master tempdb model msdb teste
+frames 3
+expect modal 3
+expectcombo modal open=1 nf=5
+shot 330-the-dialogs-own-list-covers-its-own-buttons
+# the list answers first, the way the hit test and the keys already treat it:
+# Esc shuts the list, a second Esc the form with it
+key esc
+frames 2
+expect modal 3
+expectcombo modal open=0
+key esc
+frames 2
+expect modal 0
+
+# ---------------- the dialog's chevron toggles the list (phase 38) ----------
+# The form's Database box answers the chevron the way the toolbar's does: the
+# arrow cursor over the arrow column (the field's I-beam stops at the text well),
+# and a press on the arrow collapses an open list or expands one already fetched.
+# The ask remains for a list this session has never fetched - the arrow is a
+# toggle first, and a fetch only when there is nothing to show. clickdb arrow
+# leaves the pointer on the arrow column, so the cursor read after it is the
+# cursor over the chevron. No shot here - the state and the cursor are the answer.
+action CONNECT
+frames 3
+expect modal 3
+dbpop master tempdb model msdb teste
+frames 3
+expectcombo modal open=1 nf=5
+clickdb arrow
+frames 1
+expectcombo modal open=0
+expect cursor 0
+clickdb arrow
+frames 1
+expectcombo modal open=1 nf=5
+expect cursor 0
+key esc
+frames 2
+expect modal 3
+expectcombo modal open=0
+key esc
+frames 2
+expect modal 0
+
+tabs
+dump

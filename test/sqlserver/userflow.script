@@ -1,0 +1,33 @@
+# user's exact flow: arrow-ask, real list arrives, pick teste, Connect, ask
+titlebar 0
+size 1000 700
+frames 3
+action CONNECT
+frames 3
+mclick auth 0
+frames 2
+mclick field 1
+type "SQLOSERVER"
+mclick field 3
+type "SQLOUSER"
+mclick field 4
+type "SQLOPASS"
+clickdb arrow
+frames 600
+type "SQLODB"
+frames 2
+clickdb 0
+frames 2
+action CONNECT_OK
+frames 60
+stat nlive
+expect nlive 1
+expecttreedb teste
+expectcombo tool text=teste
+text "select * from teste;"
+frames 2
+action EXECUTE
+frames 40
+expect sets 1
+shot 431-userflow-list
+stat nlive

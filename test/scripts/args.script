@@ -1,0 +1,105 @@
+# args.script - the program started with file names on the command line.
+#
+# The names are handed to the binary by the session's argument run (`make
+# shots`/`make session`, the args_run step in the Makefile), not typed in here: an
+# argument is a different piece of the program from a script command. It reaches
+# the app before the window exists, in whatever encoding the process was started
+# with (sqlo_host_argv is what makes that UTF-8 everywhere), and the only way to
+# exercise it is to start the program that way.
+#
+# The run gets five names, in this order:
+#   ../test/args/seed.sql          a file that is there          (checked in)
+#   args/café.sql                  a file whose name is not ASCII (made by make)
+#   ../test/args/seed.sql again    the same name a second time
+#   args/nope.sql                  a name that is not there
+#   args                           a name that is a folder
+# The two files hold different queries on purpose: the length of the text in a
+# tab says which file its bytes came from, which is the only way to tell that a
+# name no portable shell command can spell pointed at the right bytes.
+#
+# `--db files/seed.db` connects before the files are read, which is the order the
+# desktop binary uses - a tab's editor colours a query for the dialect it runs
+# against, so a file opened before the connection would be coloured for the wrong
+# one. The database is the one seeddb.script made for this run.
+# Shot numbers continue after pick.script's 104.
+titlebar 0
+size 1280 800
+frames 2
+
+# three readable names, one of them twice: two tabs, not three, and neither of the
+# two names that could not be read added one
+expect tabs 2
+# the --db connection landed with its Tables folder open, the way every connection
+# does: the table list is the thing one goes to a database for
+expecttreeopen Tables
+# the duplicate went to the tab that already held it, so that file is the one in
+# front - the last name on the line is not always the file you end up looking at
+expect cur 0
+# opening a file is not editing one: no tab may arrive marked as unsaved work,
+# which would make the window ask about discarding changes nobody made
+expect dirty 0
+expectname tab 0 seed
+expectname path 0 ../test/args/seed.sql
+expectname tab 1 café
+# the path is kept exactly as it was typed, relative and all: the tab writes back
+# to the name it was given, not to a resolved one nobody recognises
+expectname path 1 args/café.sql
+# the title is the name without its extension - one place decides what a tab is
+# called, and it is not the dialog
+tabs
+# and the sentence that says which name could not be read fits the cell it is
+# painted in - with five names on one command line, "which one" is the question
+expect stfits 1
+shot 105-started-with-a-file
+
+# the tab in front holds the first file's query: 66 characters plus the newline
+# the file ends with. That number is what says the bytes came from seed.sql and
+# not from the file whose name the shell could not carry.
+expect docLen 67
+action SHOW_MSGS
+frames 2
+# five on this tab: the connection, the file, the same file asked for twice, and
+# one for each of the names that could not be read - those landed here because this
+# is the tab that was in front when they were tried. The status bar below names the
+# last one, and the Messages panel holds all of them.
+expect nMsg 5
+shot 106-started-messages
+
+# the other file, by clicking its tab: 160 px per tab is the strip's own width, so
+# the point is arithmetic against the node rather than a remembered coordinate.
+hit 240 60
+clickid tabs 240 15
+frames 2
+expect cur 1
+expect docLen 22
+expect stfits 1
+shot 107-second-file
+
+# and the text runs, which is the proof that what arrived was a file rather than a
+# tab named after one. The click in the editor is what hands the query to the
+# executor: focus follows the pointer, as it does for a person. errLine -1 is the
+# editor's own "nothing is wrong with this line".
+move 600 140
+press
+release
+action EXECUTE
+frames 4
+expect rows 10
+expect errLine -1
+shot 108-second-file-ran
+
+# back to the first file: its tab kept its own path, so saving it later writes the
+# file it came from, not the one that happens to be in front
+clickid tabs 80 15
+frames 2
+expect cur 0
+expectname path 0 ../test/args/seed.sql
+expect docLen 67
+action EXECUTE
+frames 4
+expect rows 10
+shot 109-first-file-ran
+
+# two tabs, two paths, neither one inheriting the other
+tabs
+dump

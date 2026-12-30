@@ -1,0 +1,50 @@
+# SQLon - server-free: the form's controls win a press over the list rows.
+#
+# The round-10 loss point, without a server: the database list is populated by
+# the harness door (dbpop) exactly as the worker's answer would, the database is
+# picked, the list is re-opened, and the Connect button is pressed with the
+# pointer. The button sits under the open list's rows; the press belongs to the
+# button, so the database the form holds must survive the press untouched. With
+# the old routing the press re-picked the row under the pointer and swapped the
+# form's value - the assertion below reads that swap as a failure.
+#
+# The address is 127.0.0.1: nothing listens there by contract, so the form's own
+# attempt fails and the dialog stays open - which is what the assertion reads.
+# No credential and no server appears in this file.
+titlebar 0
+size 1000 700
+frames 3
+action CONNECT
+frames 3
+mclick auth 0
+frames 2
+mclick field 1
+type "127.0.0.1"
+mclick field 3
+type "nobody"
+mclick field 4
+type "nopass"
+
+# ------------------------------------------------- the list, and the pick -----
+dbpop Northwind teste
+frames 2
+expectcombo modal open=1 n=2
+mclick field 5
+frames 2
+type "teste"
+frames 2
+clickdb 0
+frames 2
+expectcombo modal text=teste open=0
+
+# ------------------------------------- the list again, and the pointer press ---
+clickdb arrow
+frames 2
+expectcombo modal open=1
+clickid conn.btn.0
+frames 60
+# The form is still open (its attempt against 127.0.0.1 failed, or the build
+# carries no SQL Server backend at all) and the database it holds is still the
+# one picked: a row under the pointer did not swap it.
+expectcombo modal text=teste
+stat nlive

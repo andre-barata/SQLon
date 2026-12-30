@@ -1,0 +1,57 @@
+# The explorer comes back to a shut connection's tab. When the tab in front rides
+# no live connection, the tab switch still restores where that connection sits in
+# the explorer: the greyed saved row the shut connection left behind - the
+# connection's root while it is down - when the address the tab remembers is one
+# of the saved ones. The authority is the widget's own mark (treeSel, read by
+# expecttreesel), and the walk proves the switch opened no connection, ran no
+# query and added no message.
+#
+# The saved list is the fixture's; one.db is its SQLite file connection. A tab
+# that rode one.db and lost it to a disconnect comes back to one.db's greyed row.
+titlebar 0
+size 1280 800
+frames 3
+# The fixture's file connection lives in conndb/, and a script that names a folder
+# it has not made is asserting about a machine it does not have.
+mkdir conndb
+
+# The launch state: the saved rows are where the file left them and nothing is
+# marked - the baseline the walk starts from.
+expect treeRows 3
+expect offRows 3
+expect treeSel -1
+
+# A tab takes one.db, then the connection is shut: the tab keeps the address it
+# last ran on, and one.db joins the greyed rows - its place in the explorer while
+# it is down.
+connect sqlite conndb/one.db
+frames 3
+expect nlive 1
+expect tabconn 0
+expect offRows 2                 # one.db is open: a tree of its own, not a greyed row
+action DISCONNECT
+frames 3
+expect nlive 0
+expect tabconn -1
+expect offRows 3                 # shut again: the greyed row is back
+expectlabel tool.connlabel Not connected - one.db
+
+# A second tab to switch between: the walk needs somewhere to leave and come back.
+# The new tab starts on no connection (the session has none live) and remembers
+# none, so it is the tab that highlights nothing.
+action NEW_QUERY
+frames 3
+expect tabs 2
+expect cur 1
+
+# The switch back to the disconnected tab: the greyed row one.db left is the mark.
+clickid tabs 40 8
+frames 3
+expect cur 0
+# The widget's own mark: the greyed row one.db left behind is the selected one.
+expecttreesel one.db
+expect offSel 0                  # ... and it is the first saved record
+# Zero side effects: the switch opened nothing, ran nothing, said nothing.
+expect nlive 0
+expect nRows 0
+shot 814-disconnected-tab-returns-to-its-greyed-row

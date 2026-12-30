@@ -1,0 +1,57 @@
+# The on-open highlight, part 1: the folder a session was left in. Two saved
+# SQLite connections, one tab connected to the first one and typed against, and
+# one hand-written backup that remembers the second - then an exit, and the
+# folder holds what a hot exit would have held. Part 2 (openhl2.script) is a
+# fresh process on the folder: it must come back with the two tabs and, on its
+# first frame, mark the saved connection the tab in front remembers - the greyed
+# row that connection keeps in the explorer - without connecting to anything.
+#
+# The config folder is "openhlcfg" under the run's working directory, which is
+# where the Makefile points SQLO_CONFIG_DIR, and the saved list is written by
+# hand - the way the app writes its own list, one section per record - because
+# the rows have to be in the explorer before the first frame reads them. The
+# list is written after the connect, not before: a connection that worked is
+# remembered by writing the list, and a list written before the connect would
+# be overwritten by the one record the connect knew about. The hand-written
+# backup is the one the restart puts in front - the mark the first frame draws
+# has to land on the row that is not the first, or the assertion would pass on
+# a tree nobody aimed.
+titlebar 0
+size 1280 800
+frames 3
+expect nlive 0
+# The tab that bears the work: connected to one.db - a file needs no secret, so
+# the connect needs no form - and the connection is adopted into the saved list
+# on the way.
+connect sqlite openhlfiles/one.db
+frames 3
+expect nlive 1
+# The saved list, both records, in the order the file holds them: one.db first,
+# two.db second. These are the rows the explorer grows, and their order is the
+# order part 2's assertions count in.
+write openhlcfg/connections.ini "[connection]\ntype=sqlite\nfile=openhlfiles/one.db\n\n[connection]\ntype=sqlite\nfile=openhlfiles/two.db\n"
+expectdisk openhlcfg/connections.ini file=openhlfiles/one.db
+expectdisk openhlcfg/connections.ini file=openhlfiles/two.db
+# The work, typed against one.db. The backup the session writes carries the file
+# in its sidecar, and that is the address the restored tab remembers.
+text "SELECT 8 AS openhl;"
+frames 3
+expectbak 1 present
+expectdisk openhlcfg/unsaved/t0001.sql SELECT 8 AS openhl;
+expectdisk openhlcfg/unsaved/t0001.ini kind=sqlite
+expectdisk openhlcfg/unsaved/t0001.ini file=openhlfiles/one.db
+# The hand-written backup: a tab that remembers two.db, the way a session that
+# had been working against it would have left it. The numbers are the folder's
+# own: t0001 is the claim the tab above makes, and t0002 the next one free.
+write openhlcfg/unsaved/t0002.sql "SELECT 7 AS openhl2;"
+write openhlcfg/unsaved/t0002.ini "title=SQLQuery2\npath=\nkind=sqlite\nfile=openhlfiles/two.db\nuser=\nport=0\nencrypt=0\nauth=sql\nmodified=1\n"
+expectdisk openhlcfg/unsaved/t0002.sql SELECT 7 AS openhl2;
+expectdisk openhlcfg/unsaved/t0002.ini kind=sqlite
+expectdisk openhlcfg/unsaved/t0002.ini file=openhlfiles/two.db
+expect tabs 1
+expect dirty 1
+# The exit: the session leaves, the folder keeps its work.
+action EXIT
+frames 4
+expect modal 0
+expect quit 1

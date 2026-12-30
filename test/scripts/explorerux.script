@@ -1,0 +1,285 @@
+# What a connection says about the tree when it lands, and what a question about a
+# table says about the tab strip: the four explorer answers, each proven by the
+# gesture that asks for it. Everything is read through the doors that read state -
+# expecttreeopen, expecttabtext, tabs, cur, tabconn, clip - so a regression in any
+# of the four fails here with the row or the tab named. The walker fails if tab
+# reuse returns: every press below is counted, and a reused tab breaks the count.
+titlebar 0
+size 1280 800
+frames 2
+
+# ------------------------------------------------------------------ the new-file door
+# The dialog with the New File half chosen: the file is made, the connection lands
+# on the tab that was typing, and the Tables folder arrives open - the objects of
+# the database are the first thing on screen, not a chevron to find.
+mkdir conndb
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+mclick fmode 0
+frames 2
+expect fmode 0
+mclick field 0
+frames 2
+key a ctrl
+type "conndb/ux-a.db"
+frames 2
+key enter
+frames 8
+expect modal 0
+expect nlive 1
+expect tabs 1
+expect tabconn 0
+expecttreeopen Tables
+shot 700-new-file-lands-with-tables-open
+
+# Two tables to ask questions about, written by hand the way a person writes them.
+# The DDL rebuilds the tree, and the rebuild keeps the open folder open: the tables
+# arrive inside it, not behind a chevron that has to be found again.
+text "CREATE TABLE Apple (id INTEGER PRIMARY KEY, name TEXT);\nCREATE TABLE Cherry (id INTEGER PRIMARY KEY, name TEXT);"
+action EXECUTE
+frames 8
+expectdisk conndb/ux-a.db Apple
+expectdisk conndb/ux-a.db Cherry
+expecttreeopen Tables
+expectname tree 2 Apple
+
+# Rows to fetch: the button's answer is rows on the grid, not text in a tab, so
+# the table holds two by the time anything asks for them. An INSERT is no catalog
+# change, so the tree does not move under the assertion above.
+text "INSERT INTO Apple (name) VALUES ('graven');\nINSERT INTO Apple (name) VALUES ('pyracanth');"
+frames 2
+action EXECUTE
+frames 4
+expecttreeopen Tables
+
+# ------------------------------------------------------------- the open-existing door
+# The same dialog with the Open Existing half chosen, on a file that already holds
+# objects: the connection lands on a tab of its own (the tab that was typing keeps
+# the first connection), and this connection's Tables folder arrives open too - the
+# second Tables row, which is the one this assertion is about.
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+mclick fmode 1
+frames 2
+expect fmode 1
+mclick field 0
+frames 2
+key a ctrl
+type "files/seed.db"
+frames 2
+key enter
+frames 8
+expect modal 0
+# Explicit door: seed.db stands in the explorer beside the first connection's tree;
+# a new query window opened from its row rides seed.db, and that is the second tab
+# the counts below are made against.
+rtreeclick SQLite (seed.db)
+frames 2
+ctxclick 0
+frames 2
+expect nlive 2
+expect tabs 2
+expecttreeopen Tables 2
+expectname tree 8 Address
+shot 701-open-existing-lands-with-tables-open
+
+# ---------------------------------------------------------------- never a reused tab
+# The button on a table's row is a question asked about that table, and the answer
+# always arrives in a tab of its own: the tab in front is never written over, and no
+# two questions share a tab. Five presses, five tabs, each holding its own table's
+# SELECT byte for byte - and the press on the row's name, between them, opens
+# nothing: a click in the tree says which object is looked at, not what gets typed.
+expect tabs 2
+treeclick Apple
+frames 2
+expect tabs 2
+expect cur 1
+treebutton Apple
+frames 3
+expect tabs 3
+expect cur 2
+expect tabconn 0
+# The press's answer is rows, not text: the SELECT ran the moment the tab opened,
+# and the grid holds the table's two rows. A button that only wrote the script
+# would leave the grid empty here.
+expect rows 2
+expecttabtext 2 SELECT * FROM APPLE LIMIT 1000;
+treebutton Apple
+frames 3
+expect tabs 4
+expect cur 3
+expecttabtext 3 SELECT * FROM APPLE LIMIT 1000;
+treebutton Cherry
+frames 3
+expect tabs 5
+expect cur 4
+expecttabtext 4 SELECT * FROM CHERRY LIMIT 1000;
+treeclick Person
+frames 2
+expect tabs 5
+treebutton Person
+frames 3
+expect tabs 6
+expect cur 5
+expect tabconn 1
+expecttabtext 5 SELECT * FROM PERSON LIMIT 1000;
+treebutton Apple
+frames 3
+expect tabs 7
+expect cur 6
+expecttabtext 6 SELECT * FROM APPLE LIMIT 1000;
+shot 702-five-questions-seven-tabs
+
+# ------------------------------------------------------------- the clipboard door
+# The same SELECT to the clipboard instead of to a tab: select the row, ask for the
+# copy, and the bytes are the bytes the button writes - one builder, two doors, and
+# the tab each button opened above holds the same string. No tab opens for the copy:
+# the clipboard is the whole answer.
+expect tabs 7
+treeclick Apple
+frames 2
+expect tabs 7
+action COPY_SCRIPT
+frames 2
+expectclip "SELECT * FROM APPLE LIMIT 1000;"
+treeclick Person
+frames 2
+action COPY_SCRIPT
+frames 2
+expectclip "SELECT * FROM PERSON LIMIT 1000;"
+shot 703-the-copy-is-the-button-s-script
+
+# ------------------------------------------------------------- the menu's doors
+# The row's menu carries the statements in one place: "Script Insert..." opens a
+# panel of two doors - a new query window or the clipboard - and pressing the
+# first lands the INSERT script in a tab of its own: the table's own column names
+# quoted, the prompts where the
+# values go. Then the same menu asks for "Script Select..." to the clipboard:
+# the SELECT with its column list, byte for byte what the window above would
+# have held. No tab opens for the copy, and the tab count says so. Last, the
+# CREATE door beside the ALTER row: the table's own CREATE TABLE, the exact
+# target and columns the row was opened on, in a tab of its own.
+rtreeclick Apple
+frames 4
+expect ctxKind 1
+expect ctxItems 8
+ctxsub 1 0
+frames 4
+expect tabs 8
+expect cur 7
+expect tabconn 0
+expectdoc INSERT INTO "APPLE" ("ID", "NAME") VALUES (_id_INTEGER_PK_, _name_TEXT_null_);\n
+rtreeclick Apple
+frames 4
+expect ctxKind 1
+expect ctxItems 8
+ctxsub 0 1
+frames 4
+expect tabs 8
+expectclip "SELECT \"ID\", \"NAME\" FROM \"APPLE\";\n"
+rtreeclick Apple
+frames 4
+expect ctxKind 1
+expect ctxItems 8
+ctxsub 5 0
+frames 4
+expect tabs 9
+expect cur 8
+expectdoc CREATE TABLE "APPLE"(\n    "ID" INTEGER NOT NULL,\n    "NAME" TEXT NULL\n);\n
+
+# ------------------------------------------------------------- the button's door
+# The button says what it does before it is pressed: the hover on the button itself
+# is the query's own words, and the eye is on the row in the shot at the size the
+# sheet holds it. The rest of the row is the name's - a hover there is a different
+# answer, and this is the button's. The hover and the answer go through the app's
+# own doors: treehover rests the pointer on the button the painter measures, and
+# expecttip says the box says the button's word and sits with the button it
+# explains - flush with its right edge, not at the pane's left edge.
+treehover Apple
+frames 40
+expect tipOn 1
+expectname tip 0 select top 1000 rows
+expecttip Apple
+shot 704-the-button-s-own-words
+moveid explorer 100 120
+frames 3
+expect tipOn 0
+
+# The plug on a connection's row says what pressing it does, in the plug's own
+# word. This connection is open, so its button is the shut - and the box sits
+# with that button, not under the row's name.
+treehover SQLite (ux-a.db)
+frames 40
+expect tipOn 1
+expectname tip 0 Disconnect
+expecttip SQLite (ux-a.db)
+moveid explorer 100 120
+frames 3
+expect tipOn 0
+
+# ------------------------------------------------------------------ the reconnect door
+# A connection that was shut and asked back: the root's button is the shut, the shut
+# row's button is the way in - the greyed row is named by the file's own name - and
+# the landing is the same landing: both connections' Tables folders arrive open again,
+# with the tables inside them. The shut one is the second connection, so the first
+# connection's rows keep their places and the assertion below can name a row by it.
+treebutton SQLite (seed.db)
+frames 6
+expect nlive 1
+treebutton seed.db
+frames 8
+expect nlive 2
+expecttreeopen Tables 1
+expecttreeopen Tables 2
+expectname tree 2 Apple
+shot 705-the-reconnect-lands-open-again
+
+# ------------------------------------------------------------- the new-query door
+# The database row carries a button of its own: the document that opens an empty
+# query window bound to that database. SQLite keeps its own database under the
+# file itself - the folders hang off the connection's row and no database row
+# stands between them - so the walk asks for a database row the one way SQLite
+# has: attach one. The attach runs on the connection in front, the refresh
+# rebuilds that connection's tree, and the attached database arrives as the row
+# the button lives on. The hover and the press ask for the row by its name, so a
+# tree that never grew the row fails here with the row named.
+text "ATTACH DATABASE ':memory:' AS aux;"
+frames 2
+action EXECUTE
+frames 4
+action REFRESH
+frames 4
+treehover aux
+frames 40
+expect tipOn 1
+expectname tip 0 new query
+expecttip aux
+shot 706-the-database-row-s-own-word
+moveid explorer 100 120
+frames 3
+expect tipOn 0
+# The press: a window of its own, empty and bound. The tab count says a tab was
+# opened, the tab in front says which connection it rides and which database it
+# remembers, and the document length says it is truly empty - no script, and no
+# copy of one on the hot-exit disk either, because an empty tab is not work.
+expect tabs 9
+treebutton aux
+frames 4
+expect tabs 10
+expect cur 9
+expect tabconn 0
+expectname tabdb 9 aux
+expect doclen 0
+# And the window is a window that runs: the query typed into it executes on the
+# connection the row's button bound it to - the carry the top-1000 button gives,
+# proven by the row the engine answers.
+type "SELECT 1 AS one;"
+frames 2
+action EXECUTE
+frames 4
+expect rows 1
+dump

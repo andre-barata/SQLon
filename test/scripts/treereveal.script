@@ -1,0 +1,24 @@
+# The connect reveal: a connection that lands opens its explorer node the way a
+# hand's click would - the children block uncovers on the expand ramp, the
+# chevron turns with it - instead of the whole tree appearing on the first frame.
+# The ramp's running and landing are read off the animation state itself: the
+# same treeAnim the shot harness walks to quiescence before every picture. The
+# settled claim - Tables arrives open with the connection - is the one every
+# other script already makes, and the settled pixels are the ones the existing
+# shots certify, so this script adds none: the motion is the claim.
+titlebar 0
+size 1280 800
+frames 2
+
+connect sqlite files/seed.db
+# The landing answered: the connection node is open and the reveal ramp is in
+# flight before a frame has drawn it - on screen the tree is not there yet.
+expect treeanim 1
+# The ramp walks NG_POPUP_EXPAND_MS (300 ms; the harness' frame is 16.6 ms, so
+# eighteen frames land it). Twenty on, it has landed: the tree is settled, the
+# arrow has turned to its open glyph, and nothing is clipping.
+frames 20
+expect treeanim 0
+# and the settled claim: the Tables folder arrived open with the connection -
+# the reveal revealed.
+expecttreeopen Tables

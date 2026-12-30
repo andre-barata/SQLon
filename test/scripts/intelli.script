@@ -1,0 +1,54 @@
+# SQLon - the completion popup's own input, walked by the pointer and the two
+# commit keys. The pixel battery (session.script) walks the list with the
+# arrows and the keys; this walk presses the list itself and reads the document
+# back - the authority for a pick is the committed text, not the highlight, and
+# the authority for Enter is a document with no line in it.
+#
+# The list is Person's five columns in catalog order (BusinessEntityID,
+# EmailPromotion, FirstName, LastName, ModifiedDate), so the walks below name
+# the row they press and the name that row holds.
+titlebar 0
+size 1280 800
+connect sqlite files/seed.db
+frames 6
+action NEW_QUERY
+frames 3
+move 600 130
+click
+frames 2
+
+# --- the press on a row is the Tab press: it commits the row, the caret is
+# not placed behind the list, and the click that would shut the list from
+# outside never runs -----------------------------------------------
+type "SELECT * FROM Person AS p WHERE p."
+frames 4
+inl
+# row 2 is FirstName - not the first row, so a pick that fell back to the
+# selected row (or to the first) would commit a different name
+inlclick 2
+frames 3
+expecttabcontains 1 FirstName
+expecttabtext 1 SELECT * FROM Person AS p WHERE p.FirstName
+
+# --- Enter with the list open commits the selected row, and no line starts.
+# The list is shut by the pick above and the word committed with it; the next
+# word re-opens it, the down arrow moves the selection off the first row, and
+# Enter answers with the row - the exact text above plus one name, and not one
+# newline. -------------------------------------------------------------------
+type " FROM Address AS a WHERE a."
+frames 4
+inl
+key down
+frames 2
+# row 1 of Address's columns (AddressID, AddressLine1, City, PostalCode,
+# StateProvinceID) is AddressLine1
+key enter
+frames 3
+expecttabcontains 1 AddressLine1
+expecttabtext 1 SELECT * FROM Person AS p WHERE p.FirstName FROM Address AS a WHERE a.AddressLine1
+
+# --- the newline stays on the editor's side: with the list shut, Enter is the
+# newline again, and the exact text of the walk says so by ending in a line --
+key enter
+frames 3
+expecttabtext 1 SELECT * FROM Person AS p WHERE p.FirstName FROM Address AS a WHERE a.AddressLine1\n

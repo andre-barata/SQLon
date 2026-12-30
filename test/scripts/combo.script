@@ -1,0 +1,175 @@
+# The reusable combobox (phase 34): the widget in libs/ui/ui_combobox.h, driven
+# through the test-only demo VM the harness raises with `combodemo`. The script
+# walks the whole contract a phase-35/36 host will rely on: the box opens a list
+# directly below it, a click picks and collapses, the pick is reported, the
+# editable box filters by prefix as it is typed, the focus border and the focus
+# model follow the click, and Escape and click-away dismiss without choosing.
+
+titlebar 0
+size 1280 800
+
+# ------------------------------------------------------- the closed box -----
+combodemo
+frames 2
+expectcombo open=0 sel=-1 nf=6 focus=0
+shot 300-combo-collapsed
+
+# --------------------------------------------- click: focus, open, same box --
+comboclick
+frames 2
+# the click put the keyboard in the box, and the list hangs under it
+expectcombo open=1 focus=1 hover=0
+shot 301-combo-expanded
+
+# ------------------------------------------------- pick a row: select, collapse
+comboclick 2
+frames 2
+expectcombo open=0 sel=2 picks=1 text=gamma focus=1
+shot 302-combo-selected-gamma
+
+# ------------------------------------------- the keyboard walks the list -----
+key down
+frames 1
+expectcombo open=1 hover=2
+key down
+frames 1
+expectcombo hover=3
+key up
+frames 1
+expectcombo hover=2
+key enter
+frames 2
+expectcombo open=0 sel=2 picks=2 text=gamma
+# Escape on a shut box belongs to the host and changes nothing here
+key esc
+frames 1
+expectcombo open=0 sel=2
+
+# ------------------------------ typing filters by prefix and opens the list --
+comboclick
+frames 1
+key a ctrl
+char 'e'
+frames 2
+expectcombo open=1 text=e nf=1 hover=0
+shot 303-combo-typed-filter
+key enter
+frames 2
+expectcombo open=0 sel=4 picks=3 text=edison
+shot 304-combo-typed-picked
+
+# a prefix nothing has: the list says so instead of vanishing
+char 'q'
+frames 2
+expectcombo open=1 nf=0 text=edisonq
+shot 305-combo-no-match
+key esc
+frames 1
+expectcombo open=0
+
+# --------------------------------------------- click-away dismisses, keeps --
+comboclick
+frames 1
+expectcombo open=1
+click 900 500
+frames 2
+expectcombo open=0 sel=4 picks=3
+shot 306-combo-dismissed
+
+# ------------------------------- the plain variant: no typing, border on focus
+combodemo plain border
+frames 2
+expectcombo open=0 sel=-1 text= focus=0
+comboclick
+frames 2
+expectcombo open=1 focus=1
+# a plain box does not type
+char 'x'
+frames 1
+expectcombo text= nf=6
+comboclick 1
+frames 2
+expectcombo open=0 sel=1 picks=1 text=
+shot 307-combo-plain-selected
+
+# the keyboard leaves with the box: focus moves on, the widget lets go
+clickid editor
+frames 2
+expectcombo focus=0
+
+combodemo off
+frames 2
+shot 308-combo-gone
+# ------------------------- the long list: the capped window scrolls (phase 37)
+# More rows than UI_COMBO_MAXSHOW: the cap holds, and the wheel, the keys and
+# the pointer walk the list inside it. Rows are absolute filtered indices -
+# the row number a script names survives the scroll that reveals it.
+combodemo big
+frames 2
+expectcombo open=0 n=12 nf=12 scroll=0
+shot 340-combo-big-collapsed-arrow-down
+
+# the collapsed box points down, the expanded one up (phase 37)
+comboclick
+frames 2
+expectcombo open=1 hover=0 scroll=0
+shot 341-combo-big-expanded-arrow-up
+
+# the wheel over the list moves the window, and clamps at both ends
+comboscroll -3
+frames 1
+expectcombo scroll=3 hover=0
+shot 342-combo-big-scrolled-three
+comboscroll -9
+frames 1
+expectcombo scroll=4
+comboscroll 9
+frames 1
+expectcombo scroll=0
+
+# a row the scroll revealed picks by its absolute number
+comboscroll -3
+frames 1
+comboclick 10
+frames 2
+expectcombo open=0 sel=10 picks=1 text=kilo
+shot 343-combo-big-picked-kilo
+
+# the keyboard walks past the window and the window follows the key
+comboclick
+frames 1
+expectcombo open=1 hover=10 scroll=3
+key up
+frames 1
+expectcombo hover=9 scroll=3
+key down
+frames 1
+expectcombo hover=10 scroll=3
+key down
+frames 1
+expectcombo hover=11 scroll=4
+key down
+frames 1
+expectcombo hover=0 scroll=0
+key enter
+frames 2
+expectcombo open=0 sel=0 picks=2 text=alpha
+
+# ------------------------- the cursor over the box and the list (phase 37)
+# The I-beam over the editable box's text area, the arrow over the chevron and
+# over the open list - those pick, they do not take text. The demo node sits at
+# 420, 68 (menu bar + toolbar + 10), 220x26: the chevron at its right edge
+# (x 616), the text well inside (x 444, where comboclick leaves the pointer).
+comboclick
+frames 1
+expect cursor 1
+move 616 81
+frames 1
+expect cursor 0
+comboscroll 0
+frames 1
+expect cursor 0
+
+combodemo off
+frames 2
+shot 344-combo-phase37-gone

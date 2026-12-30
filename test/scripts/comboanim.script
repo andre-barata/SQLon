@@ -1,0 +1,77 @@
+# The two production comboboxes' expand ramps - the reveal reported missing on
+# the connect dialog's Database box and on the toolbar's database list, while
+# the tree's reveal worked. Both boxes open through the same widget the
+# harness' combo.script demo exercises; what this tier pins is the discipline
+# around the widget's clock. The clock is stamped by the host once a frame -
+# on the frames that draw - while an open can arrive between two of them: a
+# host that parks its loop while nothing moves (the desktop's dirty gate)
+# leaves the stamp as old as the park. An open that stamped its ramp off that
+# stale clock would start the ramp in the deep past: the first frame drawn
+# would already read it landed - the list opens fully expanded, no reveal,
+# and the arrow's turn (which reads the same progress) never goes round. The
+# widget arms its ramp at the open instead, and the first layout after the
+# open re-stamps the start off the clock the host stamped for that frame, so
+# the reveal starts on the first frame that can see it, at q=0, and walks
+# NG_POPUP_EXPAND_MS from there - the same discipline the tree's reveal
+# follows (start and progress read one host clock, fresh at both ends).
+#
+# The parked-loop emulation: `clock` names a time and runs one UNDRAWN frame
+# there - the park - so the widget's clock is left behind by however far the
+# clock then jumps. `expect toolanim` / `expect dbcanim` read the ramp's own
+# fields (active, progress below 256), the same fields the shot harness walks
+# and the desktop loop's ui_anim_live reads: the assertion a script makes
+# about the dropdown's motion - that the reveal runs, and that it lands.
+#
+# No shot lines: this tier asserts motion, not pixels, and the settled pixels
+# are the baseline's own - the ramp lands before any shot the baseline holds.
+titlebar 0
+size 1280 800
+frames 2
+connect sqlite files/seed.db
+frames 20
+expect connopen 1
+
+# -------------------------------- the toolbar's database box ---------------
+# A SQLite file's catalog lists no database node of its own ("main" hangs its
+# folders straight off the connection), so the box's fallback list is the tab's
+# current database - `tddb` names one, the way a USE would.
+tddb seeddb
+frames 2
+expectcombo tool open=0 n=1
+
+# The park: the clock runs on while nothing draws, then the open lands on the
+# parked clock - the gesture it pins.
+clock 5000
+clickid tool.dbcombo 20 10
+clock 6000
+frames 1
+expect toolanim 1
+frames 20
+expect toolanim 0
+expectcombo tool open=1
+
+# -------------------------------- the connect dialog's Database box --------
+action CONNECT
+frames 3
+expect modal 3
+dbpop master tempdb model msdb
+frames 2
+expectcombo modal open=1 n=4
+clickdb arrow
+frames 1
+expectcombo modal open=0
+
+# The same park, the same gesture: collapse, park, re-open - the reveal must
+# start on the first frame drawn after the open, not land before it.
+clock 7000
+clickdb arrow
+clock 8000
+frames 1
+expect dbcanim 1
+frames 20
+expect dbcanim 0
+
+key esc
+key esc
+frames 2
+expect modal 0

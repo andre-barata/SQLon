@@ -1,0 +1,75 @@
+# SQLon - hot exit's reconnect: a tab that remembers a connection, left
+# disconnected, asked to run a query, reconnects itself.
+#
+# The memory is the tab's own: typed while the tab was connected, kept when the
+# connection goes away. F5 on the disconnected tab must not answer "Not
+# connected" - it must open the connection the tab remembers and run the query
+# there. The password is the one box no memory can fill, so the form comes up
+# filled with everything the memory holds, and the query waits behind the answer.
+#
+# The evidence is the server's, not the window's: DB_NAME() asked of the
+# reconnected connection, the same authority humcheck uses. Credentials come
+# from SQLO_SQL_SERVERS and are substituted by the tier; they never live in
+# this file. The database the form names comes from the tier's server list
+# (SQLODB), so the same file runs against every server generation.
+titlebar 0
+size 1000 700
+frames 3
+
+# ------------------------------------------------------------------ the form ---
+action CONNECT
+frames 3
+expect modal 3
+mclick auth 0                          # SQL Server authentication: user+password
+frames 2
+mclick field 1
+type "SQLOSERVER"
+mclick field 3
+type "SQLOUSER"
+mclick field 4
+type "SQLOPASS"
+key tab
+expect modalfoc 5                      # the database combobox takes the keyboard
+type "SQLODB"
+frames 3
+
+# ------------------------------------------------------------------- the land ---
+action CONNECT_OK
+frames 60
+stat nlive
+expect nlive 1
+
+# ------------------------------------------- the tab that remembers the ask ---
+action NEW_QUERY
+frames 3
+text "select DB_NAME() as d;"
+frames 3
+
+# The connection goes away; the tab keeps the memory of it. The work in the tab
+# stays in the tab - this is not a close.
+action DISCONNECT
+frames 10
+stat nlive
+expect nlive 0
+
+# ------------------------------------------------------------- the ask --------
+# F5 on the disconnected tab: the form comes up filled with everything the tab
+# remembers - server, user, database - at the one box no memory can fill, and
+# the query waits behind the answer.
+key f5
+frames 5
+expect modal 3
+expectname field 1 SQLOSERVER
+expectname field 3 SQLOUSER
+expectname field 5 SQLODB
+mclick field 4
+type "SQLOPASS"
+action CONNECT_OK
+frames 60
+stat nlive
+expect nlive 1
+# the query ran on the connection the tab remembers, and the server says where
+# the tab landed
+expect sets 1
+expectdbname SQLODB
+stat nlive

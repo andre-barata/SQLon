@@ -1,0 +1,96 @@
+# The statement shapes the explorer offers, and the blanks it leaves in them.
+
+# Nothing in this file is a value the console invented. Where it does not know a name it
+# leaves a prompt, and a prompt is spelled as one word - _table_, _column_, _value_ - so that
+# one double-click selects all of it and one paste replaces it. The angle brackets this used
+# to write (<PersonId,int,>) sat around the word instead of being part of it: a double-click
+# took `PersonId` and left the comma, the type and both brackets exactly where they were.
+
+titlebar 0
+size 1280 800
+
+connect sqlite files/seed.db
+frames 4
+
+# Tables arrives open with the connection - the explorer shows the table list the
+# moment a connection works - so there is no arrow to press before the menus below.
+frames 3
+
+# ------------------------------------------- the folder's own menu ---------
+# A table node knows its columns, so the menu over a table can write a statement about it.
+# The folder knows nothing to write about, and so offers the shape of the statement with
+# every name left blank - the table's own name included.
+moveid explorer 60 35
+rpress
+frames 3
+ctx
+expect ctxKind 1
+expect ctxItems 5
+shot 280-the-tables-folder-offers-the-shapes
+
+# CREATE TABLE: the shape, with the table's name still to be typed.
+ctxclick 0
+frames 4
+expectdoc CREATE TABLE _table_\n(\n    _column_ _type_ NOT NULL,\n    _column_ _type_ NULL\n);\n
+expect tabs 2
+shot 281-a-create-table-with-nothing-named-yet
+
+# UPDATE, and DROP. The DROP is offered by the folder that names no table: it destroys
+# something the moment it is run, and the name typed into it is the confirmation. Each one
+# asks for the menu again - a menu is an answer to one click, and it is gone once answered.
+moveid explorer 60 35
+rpress
+frames 3
+ctxclick 1
+frames 4
+expectdoc UPDATE _table_\nSET\n    _column_ = _value_\nWHERE\n    _column_ = _value_;\n
+moveid explorer 60 35
+rpress
+frames 3
+ctxclick 2
+frames 4
+expectdoc DROP TABLE _table_;\n
+
+# ------------------------------ a table's own INSERT, with its columns ----
+# The table node knows its columns, so the prompts carry them: name, type and nullability,
+# spelled as one word each. The type is the one the catalog reports - SQLite answers the
+# canonical name, INT and not int - and a nullable column adds its `_null_`, the way
+# `nvarchar(50) null` reads nvarchar_50_null. A bracket inside a prompt stops a
+# double-click dead, which is why the length reads nvarchar_50 here.
+# The four statements each ride in a row of their own, and every row opens the two
+# doors in a panel beside it: parent row 1 is "Script Insert...", and its child row
+# 0 is "To New Tab" - the hover opens the panel, the click answers a row of it.
+moveid explorer 70 79
+rpress
+frames 3
+ctx
+expect ctxKind 1
+expect ctxItems 8
+ctxsub 1 0
+frames 4
+# The script case default is UPPERCASE: the keywords and the quoted names take the
+# form whole, the placeholders stay exactly as the generator spelled them.
+expectdoc INSERT INTO "PERSON" ("BUSINESSENTITYID", "FIRSTNAME", "LASTNAME", "EMAILPROMOTION", "MODIFIEDDATE") VALUES (_BusinessEntityID_INT_null_, _FirstName_nvarchar_50_null_, _LastName_nvarchar_50_null_, _EmailPromotion_INT_null_, _ModifiedDate_datetime_null_);\n
+shot 283-the-columns-come-through-as-one-word-prompts
+
+# ---------------------------------- a prompt is one word in the text ------
+# Double-click in the middle of the prompt: the whole of `_table_` is selected, the leading
+# and trailing underscore included, because `_` is a word character by the editor's rule.
+# 7 is the length of `_table_` - the letters and both underscores. Had the prompt been
+# spelled `<table,>` the same click would have taken 5 and left the brackets and the comma
+# for the person to notice and delete.
+key a ctrl
+key delete
+text "UPDATE _table_\nSET\n    _column_ = _value_;\n"
+frames 3
+# line 1, in the middle of the prompt: 10 characters into the editor's text
+moveid editor 150 12
+frames 1
+dbl
+frames 2
+expect selLen 7
+expect anchorByte 7
+shot 282-a-double-click-takes-the-whole-prompt
+
+tabs
+dump

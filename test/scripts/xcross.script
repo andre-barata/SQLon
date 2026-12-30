@@ -1,0 +1,180 @@
+# Two SQLite files, one explorer: the cross-connection catalog walk.
+#
+# The bug this script was written to catch, reported from the chair: two file
+# connections are made through the Connect dialog, a table is created in the
+# SECOND database, and the second connection's explorer lists the tables of the
+# FIRST database. The statement ran where it was typed (the second file holds
+# the second table - the disk says so), but the explorer's reload after a
+# catalog-changing statement rebuilt the second tree without the connection
+# stamp, and an unstamped node asks the first connection's catalog. The tree
+# then lists what it should never have been able to list.
+#
+# Everything below goes through the input layer - the dialog's cells are
+# pressed, the path is typed, Enter is pressed, tabs are clicked, chevrons and
+# the plug button are clicked, the statement is typed and executed - and the
+# authority is the file on disk plus the tree's own answer per connection: the
+# second tree must hold the second file's table, the first tree its own, and
+# neither may hold the other's. The harness' ownbad counter is the standing
+# guard: a node that asks another connection's catalog is counted, and a script
+# that ends with the count above zero walked a crossover.
+#
+# Row arithmetic: the pane starts at y=58 and rows are 22 px, so row n sits at
+# 2 + n*22 + 11 in the pane's own coordinates. Rows are in slot order: the
+# first connection's tree above the second's. The plug button is the right
+# edge of the row; a chevron is clickable left of its indent (16 px a level).
+titlebar 0
+size 1280 800
+frames 2
+
+mkdir conndb
+
+# ---------------------------------------- two files, two connections, two trees
+# Both through the dialog's doors: the SQLite half, the New File answer, the
+# path typed into the box, Enter. The first connection lands on the tab that
+# was already there; the second is a second connection and gets a second tab -
+# a tab keeps the connection it was made on.
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+mclick fmode 0
+mclick field 0
+frames 2
+key a ctrl
+type "conndb/xc-a.db"
+frames 2
+key enter
+frames 6
+expect modal 0
+expectroot SQLite (xc-a.db)
+expect nlive 1
+expect curconn 0
+expect tabconn 0
+
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+mclick fmode 0
+mclick field 0
+frames 2
+key a ctrl
+type "conndb/xc-b.db"
+frames 2
+key enter
+frames 6
+expect modal 0
+# Explicit door: a second connection does not steal the tab in front - it stands
+# in the explorer beside the first. A new query window opened from this row rides
+# xc-b, and that is the tab the assertions below read.
+rtreeclick SQLite (xc-b.db)
+frames 2
+ctxclick 0
+frames 2
+expectroot SQLite (xc-b.db)
+expect nlive 2
+expect curconn 1
+expect tabconn 1
+# both trees are in the explorer at once, in the order they were opened: the
+# first connection's root and folders, then the second's
+expectname tree 0 SQLite (xc-a.db)
+expectname tree 4 SQLite (xc-b.db)
+expect treeRows 8
+shot 600-two-files-one-explorer
+
+# the second connection's Tables folder arrived open with the connection: it
+# answers with the second database - which is empty, because the file is new
+frames 6
+expectname tree 5 Tables
+
+# ---------------------------------------- a table in each database, typed and run
+# The first database first, through its own tab: the tab names the connection,
+# so the statement runs where the tab points, and the file on disk is the
+# authority that it landed there
+clickid tabs 80 15
+frames 3
+expect tabconn 0
+text "CREATE TABLE gadget (id INTEGER PRIMARY KEY, note TEXT);"
+action EXECUTE
+frames 6
+expectdisk conndb/xc-a.db gadget
+
+# and the second, in the tab the second connection landed on
+clickid tabs 240 15
+frames 3
+expect tabconn 1
+text "CREATE TABLE widget (id INTEGER PRIMARY KEY, name TEXT);"
+action EXECUTE
+frames 6
+expectdisk conndb/xc-b.db widget
+expectdisk conndb/xc-a.db gadget
+
+# The statement above rebuilt the second
+# connection's tree, and the reload re-opened the Tables folder that was open.
+# The folder must be filled by the connection the tree belongs to: the second
+# file's table - the one the disk holds - and not the first database's. Both
+# tables are listed, each under its own connection's folder, and nothing else.
+expectname tree 7 widget
+expect treeRows 10
+expect ownbad 0
+shot 601-the-second-tree-lists-the-second-database
+
+# ---------------------------------------- the first tree is untouched
+# The first connection's Tables folder - open with the connection - holds its
+# own table, and the second tree below it still holds the second database's -
+# one database's objects never move into another's tree, in either direction
+frames 6
+expectname tree 1 Tables
+expectname tree 2 gadget
+expectname tree 7 widget
+expect treeRows 10
+expect ownbad 0
+
+# ---------------------------------------- scripting goes to the right connection
+# The button on the table's row scripts a SELECT for it, written where it will
+# run: the marked row answers for the connection it belongs to (treeown), and
+# the script gets a tab of its own - never the one in front - bound to the
+# second connection, naming the second file's table, byte for byte
+treebutton widget
+frames 6
+expect treeown 1
+expect tabconn 1
+# The script case default is UPPERCASE, and the name rides unquoted here, so it
+# takes the form whole; the keywords were already in it.
+expectdoc SELECT * FROM WIDGET LIMIT 1000;
+
+# ---------------------------------------- a refresh rebuilds without crossing
+# The toolbar's Refresh rebuilds the tree in front through the same walk a
+# connect uses: the open branch re-opens through the tree's own connection, and
+# the rebuild stamps every node with the slot it belongs to
+action REFRESH
+frames 6
+expectname tree 7 widget
+expect treeRows 10
+expect ownbad 0
+
+# ---------------------------------------- the plug on a root is that root's connection
+# The plug button on the second connection's root: unplugging it takes the
+# second connection off the session. The first connection stays - its tree, its
+# tab and its file are untouched, and the second file keeps the table that was
+# typed into it: a connection ending is not an object moving
+clickid explorer 264 123
+frames 6
+expect nlive 1
+expectname tree 0 SQLite (xc-a.db)
+expectname tree 2 gadget
+expect offRows 1
+expectdisk conndb/xc-b.db widget
+
+# the first connection's plug: the session ends with nothing open, both files
+# remembered where they are, and each file holding exactly what was typed into
+# it - the disk's answer, after every gesture, is the one the trees gave
+clickid explorer 264 13
+frames 6
+expect nlive 0
+expect offRows 2
+expectname tree 0 xc-b.db
+expectname tree 1 xc-a.db
+expectdisk conndb/xc-a.db gadget
+expectdisk conndb/xc-b.db widget
+shot 602-both-files-keep-their-own-tables

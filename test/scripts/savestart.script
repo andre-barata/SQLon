@@ -1,0 +1,37 @@
+# The launch rule on a folder that already holds connections: nothing opens, and
+# the saved ones are where the person left them.
+#
+# The same `startup` call freshstart.script makes, on a folder seeded from the
+# committed fixture. The rule's other answer: with saved connections there is
+# nothing to ask - the list is the browser, drawn greyed at the bottom of the
+# Object Explorer with a plug on each row - so the form stays shut and the session
+# starts on the desk it was left on. What is asserted is the state the rule
+# leaves: no modal, the saved rows read back out of the file they came from, and
+# not one of them connected on the way in.
+
+titlebar 0
+size 1280 800
+frames 2
+
+# the launch rule, applied to a folder with three saved connections in it
+startup
+frames 3
+
+# the form stays shut: saved connections are not a question
+expect modal 0
+# the saved list, in the window and on the disk it was read from
+expect conns 3
+expect conndisk 3
+# listed, not connected: the rows at the bottom of the explorer, greyed, and no
+# live connection anywhere
+expect offRows 3
+expect treeRows 3
+expect nlive 0
+# the file record names its file, not its path - the row's own sentence
+expectname tree 0 one.db
+# and the desk is the empty one: one tab, no query, no connection label
+expect tabs 1
+expect docLen 0
+expectlabel tool.connlabel Not connected
+shot 401-a-saved-folder-needs-no-form
+dump

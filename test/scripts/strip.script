@@ -1,0 +1,137 @@
+# A row of tabs wider than the row it sits in.
+#
+# Seven query tabs at NG_TAB_W do not fit between the explorer and the edge of a
+# 1280-wide window, and eight answers in a 560-wide window do not fit either.
+# Both rows scroll - one
+# helper, arrows at the ends, and a row that follows the thing you chose: the hit
+# test answers only for tabs the painter drew.
+titlebar 0
+size 1280 800
+frames 3
+# one tab: there is nothing to scroll, and a row that does not overflow has no
+# arrows to press (the run refuses rather than clicking whatever sits at the end)
+expect tabOver 0
+expect tabOff 0
+expect curIn 1
+
+# seven of them
+action NEW_QUERY
+frames 1
+action NEW_QUERY
+frames 1
+action NEW_QUERY
+frames 1
+action NEW_QUERY
+frames 1
+action NEW_QUERY
+frames 1
+action NEW_QUERY
+frames 2
+expect tabOver 1
+stat tabMax
+expect tabStep 160
+# the row is already looking at the tab that is current, without being asked
+expect curIn 1
+expect tabsatmax 1
+shot 210-seven-tabs-one-row
+
+# the arrows move the row by one tab (tabStep) per press, and stop at the end of the
+# row rather than scrolling it off the screen
+arrow tab left
+frames 1
+stat tabOff                     # one step from the end, so 162-160
+arrow tab left
+frames 1
+expect tabOff 0
+expect curIn 0                  # deliberately: the person scrolled away from it
+shot 211-scrolled-to-the-first-tab
+
+# the wheel over the row scrolls the row, and only the row: half a tab per notch,
+# the same convention the editor and the grid use for the thing under the pointer
+moveid tabs 400 5
+wheel -2 0
+frames 1
+expect tabOff 160               # two notches at half a tab each
+wheel 1 0
+frames 1
+expect tabOff 80                # caught between two tabs
+shot 216-row-cut-between-two-tabs
+# pressing where the app painted an arrow moves the row and leaves the current tab
+# alone. At this offset the arrow's own pixel sits over a tab that is only part off
+# the row, which is the moment an arrow usually stops being pressable.
+clickarrow tab left
+frames 1
+expect tabOff 0
+expect cur 6                    # still the same tab being edited, not the one under it
+expect curIn 0
+clickarrow tab right
+frames 1
+expect tabOff 160
+shot 217-tab-slid-under-the-arrow
+
+# a new tab becomes current, so the row comes back to it
+action NEW_QUERY
+frames 2
+expect curIn 1
+expect tabsatmax 1
+shot 212-new-tab-is-on-screen
+
+# The answers scroll the same way. Eight of them in a window that shows three.
+size 560 800
+connect sqlite files/strip.db
+frames 4
+move 200 140
+press
+release
+text "SELECT 1 AS a; SELECT 2 AS b; SELECT 3 AS c; SELECT 4 AS d; SELECT 5 AS e; SELECT 6 AS f; SELECT 7 AS g; SELECT 8 AS h;"
+action EXECUTE
+frames 8
+expect sets 8
+expect setOver 1
+expect setshown 0
+expect setIn 1
+# one press moves the row by one tab: 78 px is what a tab of this program measures
+# ("Result 32" - the widest sentence the row can ever say, since a tab exists for
+# every answer the row keeps - at the default font, plus its padding and the gap)
+expect setStep 78
+shot 213-answers-that-do-not-fit
+arrow set right
+frames 1
+expect setOff 78
+arrow set right
+frames 1
+arrow set right
+frames 1
+arrow set right
+frames 1
+arrow set right
+frames 1
+arrow set right
+frames 1
+arrow set right
+frames 1
+arrow set right
+frames 1
+arrow set right
+frames 1
+expect setsatmax 1
+shot 214-answers-scrolled-to-the-end
+# and the one at the end can be pointed at once it is on screen
+clickset 7
+frames 2
+expect setshown 7
+expect setIn 1
+expectcell 0 1 8
+shot 215-the-eighth-answer
+# half a tab back: a tab is cut between the row's end and its arrow, and the arrow
+# is painted before the row's children, so this is the frame that asks whether it
+# stays visible and pressable anyway
+moveid settab.row 40 5
+wheel 1 0
+frames 1
+stat setOff                     # 493 - half of 78
+shot 218-answers-cut-at-the-arrow
+clickarrow set left
+frames 1
+stat setOff
+expect setshown 7               # scrolling is not choosing

@@ -1,0 +1,43 @@
+# The hot-exit restart, part 1: a fresh session on a fresh config folder types
+# work into its only tab, checks the backup landed with its text and its star,
+# and quits. Part 2 (hotexit2.script) is a fresh process on the same folder:
+# it must come back with the tab, its text, its name and its star - and keep
+# the backup on disk. The config folder is "hotexitcfg" under the run's
+# working directory, which is where the Makefile points SQLO_CONFIG_DIR.
+#
+# The tab is connected to a SQLite file before it types, because that is the
+# case the restart has to carry: the backup's sidecar must hold the file the
+# tab ran against - the SQLite address - or the restored tab remembers a
+# connection to nowhere and its next query has no name to reopen.
+#
+# The folder also gets a SQL Server tab's backup by hand: no SQL Server is here
+# to connect to, and the app cannot write a backup of a connection it never
+# made - but the restart must still come back with a tab that remembers a
+# server, the way a session that had been connected to one would have left it.
+# The numbers are the app's own: t0001 is the claim the tab above makes, and
+# t0002 the next one free. Part 2 asserts what comes back.
+connect sqlite hotexitfiles/memo.db
+frames 3
+text "SELECT 42 AS hotexit;"
+frames 3
+expectbak 1 present
+expectdisk hotexitcfg/unsaved/t0001.sql SELECT 42 AS hotexit;
+expectdisk hotexitcfg/unsaved/t0001.ini modified=1
+# The sidecar carries the file the tab ran against, in the record's own words:
+# kind says sqlite, and file= names the database the query was aimed at.
+expectdisk hotexitcfg/unsaved/t0001.ini kind=sqlite
+expectdisk hotexitcfg/unsaved/t0001.ini file=hotexitfiles/memo.db
+expectname tab 0 SQLQuery1
+expect dirty 1
+# The hand-written SQL Server claim: a file beside the text, in the sidecar's
+# own shape - kind tsql, the server at its address, the database the tab would
+# have asked for. No password: a sidecar never keeps one, and the restart must
+# not need one to say who the tab is not connected to.
+write hotexitcfg/unsaved/t0002.sql "SELECT 7 AS labeltest;"
+write hotexitcfg/unsaved/t0002.ini "title=SQLQuery2\npath=\nkind=tsql\nserver=win-sql-2019\\SQL2019\ndatabase=LabelDb\nfile=\nuser=sa\nport=1433\nencrypt=1\nauth=sql\nmodified=1\n"
+expectdisk hotexitcfg/unsaved/t0002.ini kind=tsql
+expectdisk hotexitcfg/unsaved/t0002.sql SELECT 7 AS labeltest;
+action EXIT
+frames 4
+expect modal 0
+expect quit 1

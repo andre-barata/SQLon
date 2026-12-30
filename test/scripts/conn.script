@@ -1,0 +1,605 @@
+# SQLon - the connect form.
+#
+# The address of a server and the file a database lives in are the things this
+# program is asked for over and over. A build that makes you type them every time
+# is a build that will be used against one server forever and never told about it,
+# so each connection that works is written down. The places that are saved - open
+# and shut - are listed in the Object Explorer, which offconn.script tests; this
+# script is about the form that adds to that list: what it opens on, what it keeps,
+# and what it refuses to remember.
+#
+# The session runs with SQLO_CONFIG_DIR pointed at a scratch folder seeded from
+# test/conn/connections.ini, so the rows it shows exist before the run starts -
+# and so nothing here reads, or overwrites, the connections a person actually
+# saved. Everything the script adds to that list it adds by connecting, the way the
+# application does it.
+#
+# What is asserted, in order: the saved list is read out of the file under the
+# names it draws; the form opens on SQL Server for a new connection; a connection
+# that worked is at the top of the list next time the dialog opens, and the same
+# place reached twice is still one row; a window too short for eight boxes gives
+# room back without losing a box; the keyboard reaches every stop this form has;
+# and a connection that did not work is not remembered, with the password that
+# failed still nowhere on disk.
+#
+# There is no screenshot of the failed SQL Server connection. Its message is the
+# engine's own - one build says SQL Server support is not compiled in, the TDS
+# build says it could not reach the server - and this script runs against both
+# against one baseline. That state is asserted in numbers instead.
+#
+# The name separator used in the assertions is U+00B7 (the bytes 0xC2 0xB7), the
+# same byte the row drawing uses; this file is UTF-8 and the harness compares
+# bytes.
+titlebar 0
+size 1280 800
+frames 4
+
+# the folder the connections below are made in. SQLite creates the file, not the
+# folder, so a connection to a name in a folder that is not there fails - and a
+# failure here would look like the list being broken rather than like a script
+# that asked for a file it had not prepared room for.
+mkdir conndb
+
+# ------------------------------------------------------------------- read ----
+# The list the app read, before anything is clicked. `conns` is what it holds in
+# memory; `conndisk` is the same list read back out of the file from the
+# beginning, which is the only way to know the file was the thing it read.
+expect conns 3
+expect conndisk 3
+expect diskpw 0
+expectname saved 0 conndb/one.db
+expectname saved 1 lab01 · SQLon demo
+expectname saved 2 localhost\SQLEXPRESS · Wide World Importers
+
+# ------------------------------------------------------------------ open -----
+# A new connection opens the form on SQL Server whatever the tab behind the dialog
+# is sitting on. The file the program starts on is a fallback nobody chose, and a
+# file that is already open is listed by name in the explorer, where reaching it is
+# one click rather than a form.
+action CONNECT
+frames 3
+expect modal 3
+expect modaltype 0                     # SQL Server
+expect modalauth 1                     # Windows auth: no user name is in hand
+expect modalvis 38                     # address, port, database - no user, no password
+expect mfits 1
+shot 110-form-on-sqlserver
+
+# The form is the whole panel now. The three saved connections are in the
+# explorer's tree, and repeating them inside the dialog would make a second place
+# to look for the same three things.
+
+# The other half of the form: the boxes that exist are decided by the type, and
+# the file's box brings its Browse button with it.
+mclick type 1
+frames 3
+expect modaltype 1
+expect modalvis 1                      # the file, and nothing else
+expect brOn 1
+shot 112-form-on-a-file
+mclick type 0
+frames 3
+expect modaltype 0
+key esc
+frames 3
+expect modal 0
+
+# ------------------------------------------------------- connect by typing ----
+# Ctrl+A first: the File box opens holding the file of the connection you are on,
+# and a keystroke over a selected value replaces it. Typing without that would be
+# testing an app that glues two paths together.
+action CONNECT
+frames 3
+mclick type 1                      # the SQLite half of the form
+frames 3
+expect modaltype 1
+mclick field 0
+frames 2
+expect modalfoc 0
+key a ctrl
+type "conndb/two.db"
+frames 2
+expectname field 0 conndb/two.db
+key enter
+frames 5
+expect modal 0                     # connected: the dialog closed itself
+expect stfits 1
+# The top of the tree says what kind of connection this is and which file, in the
+# words a person would use: the path is in the dialog and in the tab's own name,
+# and the tree panel is 300-odd pixels wide.
+expectroot SQLite (two.db)
+shot 115-connected-typed
+
+# And it still opens on SQL Server with a file connection sitting in front of it.
+# This is the case the rule is about: the tab behind the dialog is on a real file,
+# so "open on the current type" would answer the file half - which is a different
+# question from the one the form is asked.
+action CONNECT
+frames 3
+expect modaltype 0
+expect modalvis 38
+key esc
+frames 3
+expect modal 0
+
+# ------------------------------------------------------ the list after it -----
+action CONNECT
+frames 4
+expect conns 4
+expect conndisk 4
+# the connection just made is the first row
+expectname saved 0 conndb/two.db
+saved
+shot 116-newest-first
+
+# The same place reached again is still one row: two rows offering one database
+# are two rows of which one goes stale without saying so. Typed again, because
+# this form offers no rows to click.
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+mclick field 0
+key a ctrl
+type "conndb/two.db"
+key enter
+frames 5
+expect modal 0
+action CONNECT
+frames 4
+expect conns 4
+expect conndisk 4
+expectname saved 0 conndb/two.db
+key esc
+frames 3
+expect modal 0
+
+# ---------------------------------------------------- six connections in a row -
+# Each of these is a connection made the way a person makes one: the dialog, the
+# box, Enter. They are made to be counted - and to be counted honestly, the count
+# has to include the three the run started with.
+action CONNECT
+frames 2
+mclick type 1
+frames 2
+mclick field 0
+key a ctrl
+type "conndb/three.db"
+key enter
+frames 4
+action CONNECT
+frames 2
+mclick type 1
+frames 2
+mclick field 0
+key a ctrl
+type "conndb/four.db"
+key enter
+frames 4
+action CONNECT
+frames 2
+mclick type 1
+frames 2
+mclick field 0
+key a ctrl
+type "conndb/five.db"
+key enter
+frames 4
+action CONNECT
+frames 2
+mclick type 1
+frames 2
+mclick field 0
+key a ctrl
+type "conndb/six.db"
+key enter
+frames 4
+action CONNECT
+frames 2
+mclick type 1
+frames 2
+mclick field 0
+key a ctrl
+type "conndb/seven.db"
+key enter
+frames 4
+# Explicit door: a tab keeps the connection it was made on, so the six connections
+# above stand in the explorer while the tab in front still rides the first. A new
+# query window opened from seven's row rides seven - and that is the connection the
+# tree is showing now.
+rtreeclick SQLite (seven.db)
+frames 2
+ctxclick 0
+frames 2
+expectroot SQLite (seven.db)
+action CONNECT
+frames 4
+# three seeded rows and six connections made here: two.db, three, four, five, six,
+# seven. Nine in memory, nine in the file.
+expect conns 9
+expect conndisk 9
+expect mfits 1
+saved
+shot 117-nine-saved
+
+# -------------------------------------------------- a window too short for it -
+# A panel taller than the window is a question with no buttons on it. Measured at
+# the form's usual 12 px between rows, the eight-box SQL Server form is 547 px
+# tall and its Connect button falls below the bottom edge of a 560 px window. The
+# rows give their space back, down to 4 px, and the panel comes to 491 px.
+# Nothing but space is given up: a form that dropped its address box to fit is a
+# form that cannot be answered.
+mclick auth 0
+frames 3
+size 1000 560
+frames 3
+expect mfits 1
+modalgeo
+shot 118-short-window
+size 1280 800
+frames 3
+
+# ----------------------------------------------------------- the keyboard -----
+# Tab leaves the box for the Browse button, and Tab again comes back to the box:
+# the ring is the boxes this form has plus the one control beside them. A stop the
+# pointer can press and the keyboard cannot reach is half a control. The one-box
+# form is the one to read the ring off: two stops, and no row to walk.
+mclick type 1
+frames 3
+expect modaltype 1
+key tab
+frames 2
+expect brSel 1
+shot 119-keyboard-on-browse
+key tab
+frames 2
+expect brSel 0
+expect modalfoc 0
+key tab
+frames 2
+expect brSel 1                        # the ring closes: box, button, box, button
+key down
+frames 2
+expect brSel 0
+expect modalfoc 0                     # Down leaves the button for the first box
+key up
+frames 2
+expect brSel 0                        # from a box, Up moves the caret and not the ring
+expect modalfoc 0
+key esc
+frames 3
+expect modal 0
+
+# ------------------------------------------------- a connection that failed ----
+# Nothing here is screenshotted - see the header. What matters is that a failed
+# attempt changes no list, rewrites no file, and leaves the name that was typed
+# where it can be corrected.
+action CONNECT
+frames 2
+mclick type 0
+frames 2
+expect modaltype 0
+# Windows auth is the default half of that form, and in it the user and password
+# boxes do not exist at all: the click that asks for a password is the one on the
+# other half of the segmented control.
+mclick auth 0
+frames 2
+expect modalauth 0
+mclick field 1
+key a ctrl
+type "noserver"
+mclick field 3
+key a ctrl
+type "sa"
+mclick field 4
+type "hunter2"
+mclick field 5
+key a ctrl
+type "nowhere"
+frames 2
+key esc                             # the Database list the typing opened shuts;
+frames 2                           # the form stays up with the name still in it
+expect modal 3
+key enter
+frames 4
+expect modal 3                     # the form stays, with what was typed still in it
+expectname field 1 noserver
+# the password stays in the box, where it can be corrected, and goes no further
+expectname field 4 hunter2
+expect conns 9                     # a connection that did not work is not remembered
+expect conndisk 9
+expect diskpw 0                    # and the password that failed is not on disk
+expect errfits 1
+expect btnclear 1
+expect mfits 1
+key esc
+frames 3
+expect modal 0
+# ------------------------------- a selection left behind by a click in the next box --
+# The same rule as the find bar's two boxes, one place over: picking text out in the
+# server box and then clicking into the user box leaves the server box wearing a
+# selection the keyboard has left. The form is one group, so the click clears it.
+action CONNECT
+frames 2
+mclick type 0
+# a frame before the next click: changing half of the form moves every box below the
+# control, and the rectangles the click uses belong to the layout that was drawn, not
+# to the one that was just asked for
+frames 2
+mclick auth 0
+frames 2
+mclick field 1
+type "serverA"
+key home
+frames 1
+key right shift
+key right shift
+frames 1
+expect fieldsels 1
+mclick field 3
+frames 2
+expect fieldsels 0
+# and the text and the caret are untouched by it - this clears the picking-out, not
+# what is in the box
+expectname field 1 serverA
+key esc
+frames 3
+expect modal 0
+
+# ------------------------------------------------------ Tab reaches the boxes --
+# A dialog that has just opened has no box focused, and its first Tab belongs to
+# the first box - the file, the server: a focus that is not there must not read
+# as index 0, which wraps forward to the box after
+# the one a person needs first. No pixel moves here, so the state is what is
+# asserted: which box carries the ring, and when the list is that ring's stop.
+action CONNECT
+frames 2
+expect modal 3
+mclick type 1                          # the one-box form: SQLite file
+frames 2
+expect modaltype 1
+expect modalfoc 0                      # a form opens with its first box focused
+key tab
+frames 2
+expect brSel 1                         # one Tab leaves the box for the Browse button
+expect modalfoc 0                      # the box keeps the ring's place to return to
+key tab
+frames 2
+expect brSel 0                         # and the ring closes back into the box
+expect modalfoc 0
+key tab shift
+frames 2
+expect brSel 1                         # Shift+Tab walks the ring the other way
+key tab shift
+frames 2
+expect brSel 0
+expect modalfoc 0
+key tab
+frames 2
+expect brSel 1
+key enter
+frames 3
+expect modal 3                         # Enter presses the stop that is marked
+key esc
+frames 3
+expect modal 0
+
+# The file's name is what the SQLite half of the form asks for, and a name a
+# person can point at should not have to be typed. The button is drawn on the
+# box's own row, and it is a stop on the ring: a control the pointer can press
+# and the keyboard cannot reach is half a control.
+# The form opens holding the connection the tab in front of you is on - which is
+# whatever the last Connect left, because a connection that works keeps the one
+# before it. This part wants a box holding a file, so it asks for one:
+# eight.db joins the six file connections in the explorer's tree.
+connect sqlite conndb/eight.db
+frames 2
+# Explicit door: eight.db is open and in the explorer, but the tab in front still
+# rides the first connection. A new query window opened from eight's row rides
+# eight, and that is the tab the form and the assertions below read.
+rtreeclick SQLite (eight.db)
+frames 2
+ctxclick 0
+frames 2
+# seven, not one: the six file connections this script made along the way are still
+# open, each with its tree in the explorer, and eight.db is the seventh.
+# Before this, a Connect replaced the connection it found; the point of the tree is
+# that they are all in front of you now.
+expect nlive 7
+expect curconn 6
+expect tabconn 6
+expectroot SQLite (eight.db)
+action CONNECT
+frames 2
+mclick type 1
+frames 2
+expect brOn 1                          # this half of the form has a file, so it has the button
+# the box's own contents before anything is asked; the picker starts from here
+expectfile conndb/eight.db
+move 8 8                               # the pointer parked outside the panel: this picture is of the form, not of wherever the last click left the pointer
+frames 2
+shot 156-browse-button
+mclick type 0
+frames 2
+expect brOn 0                          # a server is not a file: the SQL Server half has no such button
+mclick type 1
+frames 2
+expect brOn 1
+
+# This build has no shell to ask, so the button's answer is the reason there is
+# no answer. It goes on the line where the form already explains a failed
+# connection, and the box keeps the name it had: a search given up on is not a
+# file. The build that does have a shell is the one a person clicks; the name it
+# answers with comes through the same function this next part exercises.
+mclick browse
+# the box holds a file this run made, so that file is where the search starts: the
+# seed is the name in the box, and the chosen name replaces the box. A box with no
+# file in it seeds empty and the search starts where the shell starts; the unit
+# test holds that half (dat_conn_seed refuses names the shell cannot be handed).
+expectseed conndb/eight.db
+frames 2
+expect formErr 1
+expectfile conndb/eight.db
+shot 157-no-picker-here
+# a file this run made earlier, so the name means something
+picked conndb/seven.db
+frames 2
+expect formErr 0                       # an answer retires the complaint
+expectfile conndb/seven.db
+expect brSel 0                         # the box has the name, so the box has the ring
+shot 158-picked-into-the-box
+# and with another real file picked in, the box is what the next search starts from:
+# the picker opens where the form is already looking
+mclick browse
+expectseed conndb/seven.db
+frames 2
+
+# A name longer than the box holds is refused rather than cut: half a path opens a
+# different database, or none, and the box would say it was the one that was
+# pointed at. The 260 a's are one name that does not fit in 256 bytes.
+picked aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+frames 2
+expect formErr 1
+# the box keeps the name it had, not half of the new one
+expectfile conndb/seven.db
+shot 159-name-too-long-to-hold
+key esc
+frames 3
+expect modal 0
+
+# The keyboard presses it too, and typing is the box answering for itself.
+action CONNECT
+frames 2
+mclick type 1
+frames 2
+key tab
+frames 2
+expect brSel 1
+key enter
+frames 2
+expect formErr 1                       # no shell to ask, and the reason is on screen
+expect brSel 1                         # the button keeps the ring: Enter did not go anywhere
+type "x"
+frames 2
+expect brSel 0                         # typing is the box answering, so the box takes the ring
+expect modalfoc 0
+# and the character goes into the box at its caret, not into the void
+expectfile conndb/eight.dbx
+shot 160-typed-over-the-button
+
+# The contrast pass grades the picture below: the half of the form that carries the
+# Browse button. The tool measures the word on that button against the fill the
+# application said the button was drawn with, and both numbers come from this one
+# state - which is why the shot is taken here rather than wherever the form happens
+# to be open.
+frames 2
+shot 161-file-half-browse
+key esc
+frames 3
+expect modal 0
+
+# ------------------------------------------------- the Database combobox ----
+# The Database box is the reusable combobox (phase 35): editable, so any name
+# can still be typed, and the arrow asks the server for its list of NON-system
+# databases. The list itself arrives from a worker thread against a real server,
+# which this script cannot reach; the harness' `dbpop` hands a list to the very
+# function the frame-boundary poll calls when the worker's answer arrives, so
+# populate-and-expand is covered deterministically, and the arrow's refusals -
+# decided before any thread is started - are covered whole.
+action CONNECT
+frames 3
+expect modal 3
+expect modaltype 0
+
+# The arrow with the form empty: the refusal names the box that is missing, and
+# the ring goes to it. Same answer on every build - the checks happen before
+# anything is asked of a server.
+clickdb arrow
+frames 2
+expect modal 3
+expect modalerr 1
+expect formErr 1
+expect modalfoc 1
+shot 321-db-arrow-needs-a-server
+
+# Typing is still typing: the box is editable, the caret keys are its own, and
+# the text filters an (empty) list to "(no match)" rather than to nothing.
+key tab
+key tab
+frames 2
+expect modalfoc 5
+type "Ware"
+frames 2
+expect modalerr 0
+expectcombo modal open=1 nf=0 text=Ware
+shot 322-db-typed-filter
+key esc                       # the list shuts - the topmost thing first
+frames 2
+expect modal 3
+expectcombo modal open=0
+key esc                       # and the form with it
+frames 3
+expect modal 0
+
+# The answer arrives: the list populates, the box expands by itself, and a pick
+# lands in the box as the default database. The pick is what Connect sends -
+# `expectname dbcombo` reads the value ui_connect_apply takes.
+action CONNECT
+frames 3
+key tab
+key tab
+frames 2                           # the ring opens on the address box, so two
+                                   # Tabs walk it to the Database box
+dbpop WideWorldImporters Northwind ReportServer
+frames 3
+expectcombo modal open=1 n=3 nf=3 text=
+expect modalerr 0
+shot 323-db-list-populated
+
+# A pick from the open list: the text becomes the value, the list shuts, and the
+# selection is remembered as the last row.
+clickdb 1
+frames 2
+expectcombo modal open=0 sel=1 text=Northwind
+expectname dbcombo 0 Northwind
+shot 324-db-picked
+
+# The pick is editable afterwards like any text: the box is a field that also
+# happens to have a list behind it. The caret sits at the end of the picked
+# name, so the keys cut it and type into it.
+key backspace
+key backspace
+type "x"
+frames 2
+expectname dbcombo 0 Northwix
+
+# The arrow with the fields filled: an address is in the form, so the ask is
+# made - the form stays up and the ring stays on the box. What the server
+# answers belongs to the build and the network: the TDS build sends a worker
+# thread and its answer arrives whenever it arrives, the other builds refuse
+# before a thread starts. Nothing is screenshotted here, and the two Esc keys
+# below close whatever is open - list or form - in either order.
+key esc                             # the filtered list the typing shut
+frames 2
+expect modal 3
+# an address goes in first, so the ask is the filled-fields ask: the ring wraps
+# back to the server box, the name is typed, and the ring walks back to the
+# Database box - the two Tabs are the box, the port, and the box again.
+key tab
+type "p35-no-such-server.invalid"
+key tab
+key tab
+frames 2
+expect modalfoc 5
+clickdb arrow
+frames 30
+expect modal 3
+expect modalfoc 5
+key esc
+key esc
+frames 3
+expect modal 0
+
+saved
+conndump
+msg

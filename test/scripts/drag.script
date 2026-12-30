@@ -1,0 +1,208 @@
+# A name picked up out of the explorer and let go in the query.
+#
+# The tree already answers "what is there"; the query is where a name has to be typed,
+# and retyping `HumanResources.EmailAddress.BusinessEntityID` by hand out of a picture
+# of it is a mistake waiting to happen. So a press on an object picks it up and the
+# release puts it down: at the point of the release, in the query, qualified the way the
+# "Script as ..." items qualify it.
+#
+# The lines this script walks: the chip in the air and the one place it lights up, a
+# table, a column named through its table, a letting-go over the answer (nothing), over
+# the picture at the editor's edge (nothing), Escape with the button still down (the
+# name goes back, and it does not fall through into the click that scripts a SELECT),
+# and the folders and the server root, which carry nothing because their words are not
+# names anyone can type.
+
+titlebar 0
+size 1280 800
+
+connect sqlite files/seed.db
+frames 4
+
+# The connection arrives with Tables already open - a connection that worked
+# leaves the explorer showing the table list - so there is no arrow to press
+# here: the first press below lands on Person, the table whose name gets carried.
+frames 3
+tree
+expect ctxKind 0
+
+# ------------------------------------------------ a table, into the text ---
+moveid explorer 70 79
+frames 2
+press
+frames 1
+# Six pixels from the press: far enough to be a carry rather than a click that wobbled,
+# and still over the explorer, where the chip is drawn but the border is not lit.
+move 96 90
+frames 2
+expect carryOn 1
+expect carryKind 7
+expect dropIn 0
+expect carryFits 1
+expect cursor 0          # over the explorer: the name is being held
+shot 260-a-name-in-the-air-over-the-explorer
+# Into the query, where the drop will land.
+move 600 200
+frames 2
+expect dropIn 1
+expect carryOn 1
+expect carryFits 1
+expect cursor 1          # over the query: the I-beam names where it will go
+shot 261-the-one-place-a-name-can-be-let-go
+release
+frames 3
+expectdoc "Person"
+expect caret 8
+expect carryOn 0
+expect doclen 8
+expectlabel st.right SQLQuery1 (modified)
+shot 262-the-name-where-the-pointer-let-go
+
+# One undo takes the dropped name away and leaves the tab as it was: the drop is its own
+# edit, not the tail of whatever was being typed before the pointer went down.
+key z ctrl
+frames 3
+expectdoc
+
+# --------------------------------------- a column, named through its table ---
+clickid explorer 44 79      # Person's chevron
+frames 3
+clickid explorer 60 101     # and its Columns folder
+frames 4
+tree
+moveid explorer 70 123
+press
+frames 1
+move 600 240
+frames 2
+expect dropIn 1
+release
+frames 3
+expectdoc "Person"."BusinessEntityID"
+expect caret 27
+expect doclen 27
+shot 263-a-column-named-through-its-table
+
+# ---------------------------------- let go over the answer: nothing happens ---
+text "SELECT * FROM Person;"
+frames 2
+expect doclen 21
+action EXECUTE
+frames 8
+grid
+moveid explorer 70 79
+press
+frames 1
+move 700 700
+frames 2
+expect dropIn 0
+expect carryOn 1
+expect cursor 0          # over the answer: held, not aimed
+shot 264-let-go-over-the-answer
+release
+frames 3
+expectdoc SELECT * FROM Person;
+expect doclen 21
+
+# --------------------- let go over the picture at the edge of the text -------
+# A document long enough to earn the minimap: the strip is part of the editor's
+# rectangle but it is a picture of the file, not the file, so the pointer holding a
+# name over it is not holding a name over any place the name can go.
+fill 300
+frames 4
+expect mmOn 1
+moveid explorer 70 79
+press
+frames 1
+move 1240 300
+frames 2
+expect mmOn 1
+expect carryOn 1
+expect dropIn 0
+expect carryFits 1
+expect cursor 0          # the pointer is over the picture of the file, not the file
+shot 265-the-picture-is-not-the-file
+release
+frames 3
+
+# --------------------------------------------- Escape with the button down ---
+moveid explorer 70 79
+press
+frames 1
+move 600 200
+frames 2
+expect dropIn 1
+key esc
+frames 2
+expect dropIn -1
+expect carryOn 0
+release
+frames 3
+expect doclen 10305
+shot 266-escape-puts-the-name-back
+
+# A carry cancelled with Escape and let go back where it began must not fall through
+# into the click that scripts a SELECT for the row it was picked off.
+text "x"
+frames 2
+moveid explorer 70 79
+press
+frames 1
+move 96 90
+frames 1
+key esc
+frames 1
+moveid explorer 70 79
+release
+frames 3
+expectdoc x
+
+# ---------------------------- the explorer is rebuilt under the held button ---
+# Refresh, a reconnect, a CREATE TABLE answered by the explorer re-reading itself: any of
+# them throws away the tree, and the row the press went down on goes with it. The name
+# travels as text copied when the button went down, never as a pointer at a node, so what
+# a rebuild costs is the carry - not the process, and not the query.
+moveid explorer 70 79
+press
+frames 1
+move 600 200
+frames 2
+expect dropIn 1
+expect carryOn 1
+action REFRESH
+frames 4
+expect carryOn 0
+expect dropIn -1
+shot 267-the-row-went-away-but-the-button-did-not
+release
+frames 3
+expectdoc x
+
+# -------------------------------------------------- what carries nothing ---
+# The collections, and the top of the tree. "Tables" is structure rather than a name,
+# and the root's words are a sentence about a connection ("SQLite (memory)") rather
+# than an identifier anybody can type - a press on either is a press on a row, and it
+# stays one.
+moveid explorer 70 35
+press
+frames 1
+move 600 300
+frames 2
+expect carryOn 0
+expect dropIn -1
+release
+frames 3
+expectdoc x
+moveid explorer 70 12
+press
+frames 1
+move 600 320
+frames 2
+expect carryOn 0
+expect dropIn -1
+release
+frames 3
+expectdoc x
+
+tabs
+dump

@@ -1,0 +1,439 @@
+# SQLon - the file session: Open, Save, Save As, the path box, and the paths
+# this session has already used.
+#
+# Every name here is under build/files/, and `make shots` deletes that folder
+# before the scripts run. That matters: this build has no shell dialog, so every
+# path is typed into the app's own box, and a script that typed a bare name would
+# leave the file behind in the repository for the next run to find - and a test
+# that reads what a previous test wrote is not testing opening a file, it is
+# testing the residue. The one file that must exist before Open is asked about it
+# is put there by a `write` line, so the bytes the tab shows afterwards are bytes
+# that came off a disk rather than out of the app's own memory.
+titlebar 0
+size 1280 800
+connect sqlite files/seed.db
+frames 6
+mkdir build/files
+
+# ---------------------------------------------------------------- Save As --
+# A tab with no file of its own is asked where it should go. The box arrives with
+# a name already in it - the tab's own, and no extension, because the answer to
+# "what kind of file is this" belongs to one place, not two.
+action NEW_QUERY
+frames 3
+text "SELECT 1 AS one;"
+frames 3
+action SAVE_AS
+frames 4
+expect modal 4
+expect modalask 1
+expect modalfoc 0
+expect pathlen 9
+expect fieldcaret 9
+expect fieldanchor 0
+shot 80-save-box
+
+# The seed is a suggestion, not a sentence to edit: select-all leaves the whole
+# name selected with the caret at its end - the arrangement where typing replaces
+# it and one Backspace deletes it.
+key a ctrl
+frames 3
+expect fieldcaret 9
+expect fieldanchor 0
+expect pathlen 9
+type "build/files/one.sql"
+frames 3
+expect pathlen 19
+shot 81-save-box-named
+key enter
+frames 4
+expect modal 0
+expect tabpath 19
+expect docLen 16
+# The strip names the file: a tab saved under a name says that name, never the
+# SQLQueryN it was born with.
+expectname tab 1 one
+recents
+
+# Save As on a tab that has a name offers the path it already writes to, and
+# backing out of the box changes nothing: no file written, no path touched. The
+# box opens with the whole path in it - selected, so typing replaces it.
+action SAVE_AS
+frames 4
+expect modal 4
+expect modalask 1
+expect pathlen 19
+expect fieldcaret 19
+expect fieldanchor 0
+shot 82-save-box-named
+action MODAL_CANCEL
+frames 3
+expect modal 0
+expect tabpath 19
+expectname tab 1 one
+
+# A second tab with no file of its own is asked, and the name it is offered is
+# this tab's own title - not the file the previous tab happened to go to.
+action NEW_QUERY
+frames 3
+text "SELECT 2 AS two;"
+frames 3
+action SAVE_AS
+frames 4
+expect modal 4
+expect modalask 1
+expect pathlen 9
+type "build/files/two.sql"
+key enter
+frames 4
+expect modal 0
+expect tabpath 19
+expectname tab 2 two
+recents
+
+# --------------------------------------------------------------- Open -----
+# Open arrives with an empty box: the last thing opened is rarely the next thing
+# wanted, and a box that starts full invites Enter on something nobody meant.
+# Below the box, two rows: the paths this session has already written.
+action OPEN
+frames 4
+expect modal 4
+expect modalask 0
+expect pathlen 0
+expect recrows 2
+expect recents 2
+# The three lines under the box - the label, the rows, the reason - each need a
+# line of their own. Assert the geometry, not just that the rows are there: a
+# panel that prints two lines on one band still reports the right row count.
+expect labclear 1
+expect rowclear 1
+shot 82-open-box
+
+# The box itself, pointer inside it, nothing pressed. The cursor is drawn by the
+# window system rather than by this program, so no screenshot can show any of this
+# and the `cursor` statistic is how a test sees the decision at all.
+mrec field 0 0 6
+frames 1
+expect cursor 1
+mrec 1
+frames 1
+expect cursor 0                 # an offer is an answer, not a draft, and not text
+
+# The pointer over an offer, with nothing pressed: this is the row a click would
+# answer on, and it is the only state in which the row carries a colour of its
+# own that no key produces. Sampled before the answer, so what the crop and the
+# contrast tool see is the hover band and not the keyboard selection.
+mrec 1
+frames 2
+expect pathsel -1
+expect pathhot 1
+expect labclear 1
+expect rowclear 1
+shot 83-open-hover
+move 20 780
+
+# An empty answer is refused in the box, not by the box vanishing.
+key enter
+frames 4
+expect modal 4
+expect modalerr 1
+expect labclear 1
+expect rowclear 1
+expect errclear 1
+expect errfits 1
+expect btnclear 1
+shot 84-open-empty-refused
+
+# Tab walks the paths this session has used; the box reports which one is marked.
+# Past the last row it steps out of the list again, and Tab from there comes back
+# to the top - a ring, not a rail with a stop sign.
+key tab
+frames 4
+expect pathsel 0
+expect labclear 1
+expect rowclear 1
+shot 85-open-recents-first
+key tab
+frames 4
+expect pathsel 1
+expect labclear 1
+expect rowclear 1
+shot 86-open-recents-second
+key tab
+frames 4
+expect pathsel -1
+expect labclear 1
+expect rowclear 1
+key tab
+frames 4
+expect pathsel 0
+
+# Enter on a marked offer answers with it. rec[0] is the most recent answer, which
+# was two.sql - and two.sql is already open, in the tab that just wrote it. So the
+# answer is that tab coming forward, not a second tab on the same file: two tabs on
+# one path means whichever one saves last wins, and nothing in this app can tell
+# you the other one went stale. See the paragraph below "a file that was never in a
+# tab" for the case where the same name is offered while it is open.
+key enter
+frames 4
+expect modal 0
+expect tabs 3
+expect cur 2
+expect tabpath 19
+expect docLen 16
+expect stfits 1
+shot 88-brought-by-enter
+
+# ---------------------------------------------------------------- errors --
+# A name that is not there: the box stays, the reason goes into it, and the text
+# that was typed stays where it can be corrected.
+action OPEN
+frames 4
+expect pathlen 0
+type "build/files/nope.sql"
+key enter
+frames 4
+expect modal 4
+expect modalerr 1
+expect pathlen 20
+expect errclear 1
+expect errfits 1
+expect btnclear 1
+expect stfits 1
+shot 89-open-missing
+
+# A folder is not a file. The same box answers that too, and the name stays put.
+key a ctrl
+frames 3
+expect pathlen 20
+type "build/files"
+frames 3
+expect pathlen 11
+key enter
+frames 4
+expect modal 4
+expect modalerr 1
+expect pathlen 11
+expect errfits 1
+expect btnclear 1
+expect errclear 1
+expect stfits 1
+shot 90-open-a-folder
+key esc
+frames 3
+expect modal 0
+
+# A folder that is not there, on the way out: the reason rather than a shrug, and
+# the tab keeps no path from an attempt that failed. The box keeps the name that
+# was refused, so the folder can be fixed rather than retyped.
+action SAVE_AS
+frames 4
+expect modalask 1
+expect pathlen 19
+key a ctrl
+type "build/nosuchdir/three.sql"
+key enter
+frames 4
+expect modal 4
+expect modalerr 1
+expect pathlen 25
+expect errfits 1
+expect btnclear 1
+expect stfits 1
+shot 91-save-bad-folder
+key esc
+frames 3
+expect modal 0
+expect tabpath 19
+
+# ----------------------------------------------------- a click on an offer --
+# The offers are rows of text, not buttons pinned to fixed pixels: the panel's
+# height follows how many rows it has, so the click is addressed by row. A click
+# answers - it does not merely type the name into the box for someone to confirm -
+# and the answer for a name that is already open is the tab that holds it.
+action NEW_QUERY
+frames 3
+action OPEN
+frames 4
+expect pathsel -1
+expect recrows 2
+mclick rec 0
+frames 4
+expect tabs 4
+expect cur 2
+expect docLen 16
+expect tabpath 19
+expect stfits 1
+shot 92-brought-by-click
+
+# A name saved without an extension comes back with one added on the way out: the
+# name the tab keeps, and the name the folder holds, are the same one.
+action SAVE_AS
+frames 4
+key a ctrl
+type "build/files/nophoto"
+key enter
+frames 4
+expect modal 0
+expect tabpath 23
+# ... and the strip says the same thing, extension and all: a tab whose name
+# outlives a Save As names a file it is no longer writing to.
+expectname tab 2 nophoto
+recents
+
+# The list holds the paths this session has used. A path whose write was refused
+# is not among them: "used" means the file is there, and an offer that cannot be
+# honoured is a promise the box should not make. What can go wrong is a path that
+# was there and stopped being there - the list is session-long, the disk is not.
+action SAVE_AS
+frames 4
+key a ctrl
+type "build/nosuchdir/three.sql"
+key enter
+frames 4
+expect modal 4
+expect modalerr 1
+key esc
+frames 3
+expect modal 0
+recents
+expect recents 3
+
+# The tab that wrote nophoto.sql goes away before the file does. Not for the
+# tab's sake: an offer whose name is open in a tab answers by bringing that tab
+# forward, so a refusal for a missing file needs a name that is offered and not
+# open. A clean tab - text equal to what it was saved from - closes without a
+# word, which is itself the assertion here.
+action CLOSE_TAB
+frames 3
+expect modal 0
+expect tabs 3
+
+# The file behind the top offer is taken off the disk. Open still offers the name,
+# the click still answers with it, and the refusal arrives in the same box with the
+# name left in it to fix and the reason under it.
+remove build/files/nophoto.sql
+action OPEN
+frames 4
+expect recents 3
+expect recrows 3
+mclick rec 0
+frames 4
+expect modal 4
+expect modalerr 1
+expect pathlen 23
+expect errclear 1
+expect errfits 1
+expect btnclear 1
+expect stfits 1
+shot 93-offer-refused
+key esc
+frames 3
+expect modal 0
+
+# ------------------------------------------------------- the shortcuts ----
+# Ctrl+Shift+S and Ctrl+O reach the same two boxes as the menu items, and the
+# seed follows the tab that asked: a tab with a path offers that path even for
+# Save As, which is how "save a copy elsewhere" works without typing it twice.
+# The tab has to be chosen by clicking its name in the strip - the tab that was
+# in front stopped being the interesting one when the paragraph above closed it.
+clickid tabs 240 15
+frames 2
+expect cur 1
+key s ctrl shift
+frames 4
+expect modal 4
+expect modalask 1
+expect pathlen 19
+key esc
+frames 3
+expect modal 0
+key o ctrl
+frames 4
+expect modal 4
+expect modalask 0
+expect pathlen 0
+expect recrows 3
+key esc
+frames 3
+expect modal 0
+
+# --------------------------------------------- a file that was never in a tab --
+# The one Open that matters most is the one for a file this session did not make.
+# `write` puts it on disk; nothing in the app has ever seen its text, so the
+# comment in the tab afterwards can only have come off the disk.
+write build/files/fromdisk.sql "SELECT 'read from disk' AS origin; -- 46 bytes"
+frames 2
+action OPEN
+frames 4
+type "build/files/fromdisk.sql"
+key enter
+frames 4
+expect modal 0
+expect tabs 4
+expect docLen 46
+expect tabpath 24
+expect stfits 1
+recents
+shot 94-opened-never-seen
+
+# The same name, offered again while its tab is open: the tab comes forward and no
+# tab is added. This is the decision the paragraph above depends on, tested on a
+# file that was read from disk rather than written out by this session. The cost is
+# honest: you cannot get a second independent view of one file this way, and a tab
+# holding edits hides what the disk has - which is why the status line says which
+# file it brought forward instead of staying quiet.
+action OPEN
+frames 4
+expect pathsel -1
+mclick rec 0
+frames 4
+expect modal 0
+expect tabs 4
+expect cur 3
+expect docLen 46
+expect tabpath 24
+expect stfits 1
+shot 95-still-one-tab
+
+# The same file, named a different way: this second spelling - with a `.` in the
+# middle of it, which is exactly what a
+# shell, a completion or a picker hands back - is one file, not a second copy.
+# On Windows that is not a corner of the rule, it is the ordinary
+# case: the picker answers `C:\dir\orders.sql`, `sqloonsole orders.sql` gives a name
+# relative to the folder it was typed in, and the filesystem does not care how the
+# name is capitalised. No shot changes: which tab is in front is the same picture
+# either way, so the state is what has to be asserted.
+action OPEN
+frames 4
+type "build/./files/fromdisk.sql"
+key enter
+frames 4
+expect modal 0
+expect tabs 4
+expect cur 3
+expect docLen 46
+expect tabpath 24
+# the tab keeps the name it was opened with, not the spelling that found it
+expect stfits 1
+
+# ------------------------------------------------ the File menu and a tab --
+# The menu carries the same two commands as the shortcuts, at the same width as
+# their shortcut column; a tab's own menu offers to open the file behind it.
+move 20 10
+press
+release
+frames 5
+ctx
+layout
+shot 96-file-menu
+key esc
+frames 3
+move 300 72
+rpress
+frames 4
+ctx
+shot 97-tab-menu
+key esc
+frames 3
+dump

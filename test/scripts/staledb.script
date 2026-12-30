@@ -1,0 +1,152 @@
+# Stale database lists - the shape it pins, on both backends.
+#
+# The shape: a connection is made to a second server while the first is still
+# open, and the Database list of the Connect dialog - and the explorer beside
+# it - must not answer for the FIRST server. The list must always be the list of
+# the server the form is addressed to, and one connection's objects must never
+# appear under another connection's tree.
+#
+# Part 1 (SQLite, no server needed): two files with distinct tables, each
+# through the dialog's New File door. The second connection lands, and the
+# explorer must show each file's own table under its own root and neither
+# file's table under the other. The authority is the file on disk.
+#
+# Part 2 (the dialog's list, server-free): the harness' `dbpop` hands the form
+# a list exactly as a worker's answer would - the first server's names - and
+# the form is then re-addressed to a second server and its Database arrow
+# pressed: the gesture it pins. The list that shows must be the
+# second server's. No server is reachable here, so the second answer is an
+# error - but the shown state must not be the first server's list either way;
+# expanding the first server's names under the second server's address IS the
+# reported bug, and the assertion below is the one that fails on it.
+titlebar 0
+size 1280 800
+frames 2
+
+mkdir conndb
+
+# -------------------------------- two files, two tables, no crossover --------
+# The first file, through the dialog's own doors: the SQLite half, New File,
+# the path typed into the box, Enter. The connection lands on the tab that was
+# already there.
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+mclick fmode 0
+mclick field 0
+frames 2
+key a ctrl
+type "conndb/sd-a.db"
+frames 2
+key enter
+frames 6
+expect modal 0
+expectroot SQLite (sd-a.db)
+expect nlive 1
+expect curconn 0
+
+# A table in the first file, typed where the first connection is and run: the
+# disk is the authority that it landed there.
+text "CREATE TABLE st_alpha (id INTEGER PRIMARY KEY, note TEXT);"
+action EXECUTE
+frames 6
+expectdisk conndb/sd-a.db st_alpha
+
+# The second file the same way. A second connection does not grow a window by
+# itself: the tab that was typing keeps sd-a, and sd-b stands in the explorer
+# with a tree of its own. The hand that gives it a window is its row's menu -
+# right-click, New Query - and that window keeps the connection it was made on,
+# so the table typed into it lands in sd-b and nowhere else.
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+mclick fmode 0
+mclick field 0
+frames 2
+key a ctrl
+type "conndb/sd-b.db"
+frames 2
+key enter
+frames 6
+expect modal 0
+expect nlive 2
+expect tabs 1
+rtreeclick SQLite (sd-b.db)
+frames 2
+ctxclick 0
+frames 4
+expectroot SQLite (sd-b.db)
+expect tabs 2
+expect curconn 1
+expect tabconn 1
+
+text "CREATE TABLE st_beta (id INTEGER PRIMARY KEY, name TEXT);"
+action EXECUTE
+frames 6
+expectdisk conndb/sd-b.db st_beta
+expectdisk conndb/sd-a.db st_alpha
+
+# The explorer holds both trees, each connection's root in the order they were
+# opened. Each holds its own table under its own Tables folder, and neither
+# holds the other's: the first table sits under the first root and nowhere
+# else, the second under the second root and nowhere else. The row arithmetic
+# is the layout itself - root, Tables, the table, Views, Programmability - so
+# a crossed catalog shows up as a name at the wrong index, or twice.
+expectname tree 0 SQLite (sd-a.db)
+expectname tree 1 Tables
+expectname tree 2 st_alpha
+expectname tree 3 Views
+expectname tree 4 Programmability
+expectname tree 5 SQLite (sd-b.db)
+expectname tree 6 Tables
+expectname tree 7 st_beta
+expectname tree 8 Views
+expectname tree 9 Programmability
+expect treeRows 10
+expect ownbad 0
+
+# The tree in front is the second connection's, and it answers for the second
+# file alone: pressing its Tables row keeps its own table in view and brings
+# nothing from the first file.
+treeclick st_beta
+frames 3
+expectname tree 7 st_beta
+expect treeRows 10
+expect ownbad 0
+
+# ------------------------------- the dialog's list is the form's server's ----
+# The form opens addressed to whatever the session is on - here a file
+# connection, so the server box starts empty. An address goes in, the arrow's
+# ask is answered by the harness door as the first server's list, and the list
+# shows. (No shot: the pixels of the populated list belong to conn.script.)
+action CONNECT
+frames 3
+expect modal 3
+mclick field 1
+frames 2
+key a ctrl
+type "servera"
+frames 2
+dbpop alpha beta gamma
+frames 3
+expectcombo modal open=1 n=3
+expect modalerr 0
+
+# The reported gesture: the form is re-addressed to a second server, and its
+# Database arrow is pressed. The list that shows must be the second server's -
+# the first server's names must not expand under it. With no server reachable
+# the second ask fails, and the form says so; what it must never do is wear the
+# first server's list, which is what this assertion fails on when the pooled
+# list is not invalidated for the new address.
+mclick field 1
+frames 2
+key a ctrl
+type "serverb"
+frames 2
+clickdb arrow
+expectcombo modal open=0 nf=0
+frames 30
+expect modal 3
+expect ownbad 0

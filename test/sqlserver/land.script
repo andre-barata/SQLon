@@ -1,0 +1,71 @@
+# SQLon - the connect form's database ask lands, and the editor rides it.
+#
+# The claim, end to end on the app's own path: the Connect dialog names a
+# database, Connect is pressed, and the session must actually be in that database -
+# not merely labelled with it. The label is not the evidence; the wire is. So after
+# the dialog lands, the only statement sent is the one that asks the question, and
+# the assertion is a result set, not a sentence: a server that landed elsewhere
+# answers Invalid object name, which is a failure, and a server that landed here
+# answers rows.
+#
+# The dialog is driven the way a person drives it - the Connect action, the auth
+# control, the boxes, the database combobox - because the scripted connect door is
+# a convenience, not the form this pins. The toolbar's database box is read
+# afterwards: it carries the database the session is really in, which is the label
+# a person sees.
+#
+# The database the form names comes from the tier's server list (SQLODB), so the
+# same file runs against 2000, 2012 and 2025 without a copy per server. Credentials
+# are substituted by the tier from SQLO_SQL_SERVERS and never live in this file.
+titlebar 0
+size 1000 700
+frames 3
+
+# ------------------------------------------------------------------ the form ---
+action CONNECT
+frames 3
+expect modal 3
+expect modalauth 1                     # a new form opens on Windows auth
+mclick auth 0                          # SQL Server authentication: user+password
+frames 2
+expect modalauth 0
+mclick field 1
+type "SQLOSERVER"
+mclick field 3
+type "SQLOUSER"
+mclick field 4
+type "SQLOPASS"
+key tab
+expect modalfoc 5                      # the database combobox takes the keyboard
+type "SQLODB"
+frames 3
+
+# ------------------------------------------------------------------- the land ---
+action CONNECT_OK
+frames 60
+stat nlive
+expect nlive 1
+# Where the session is, by the server's own word, and the tree the explorer shows
+# follow it: the report's header lied because the label followed the request.
+expecttreedb SQLODB
+# The landing opens no tab of its own: a connection is not a query. The tab that
+# asked for the connection is the one it rides, and the tab count says the landing
+# added nothing.
+expect tabs 1
+expectname tabdb 0 SQLODB
+shot 400-the-dialog-landed-where-it-named
+# The toolbar's box carries the database in force, per tab - the same sentence the
+# report read as "teste" while the session was elsewhere.
+expectcombo tool text=SQLODB
+
+# ----------------------------------------------------------------- the ask -----
+# One statement: a table inside the database the form
+# named. Rows are the proof; "Invalid object name" is the failure, and it would show
+# as zero result sets and a message in the pane.
+text "select * from SQLODB;"
+frames 2
+action EXECUTE
+frames 40
+expect sets 1
+shot 401-the-ask-inside-the-named-database
+stat nlive

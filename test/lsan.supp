@@ -1,0 +1,9 @@
+# LeakSanitizer suppressions for the GUI runs.
+# Everything here belongs to X11 / EGL / Mesa: the driver keeps per-screen
+# state for the lifetime of the process and frees it never. Our own code is
+# checked without suppressions by the unit tests (make asan).
+leak:RGFW_loadEGL
+leak:RGFW_createContext
+leak:driCreateNewScreen
+leak:XGetVisualInfo
+leak:XInitThreads

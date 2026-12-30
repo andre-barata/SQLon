@@ -1,0 +1,111 @@
+# SQLon - the minimap: the strip of picture at the right of the editor.
+# It appears when the document is taller than the pane, takes its width out of the
+# text column when it does, and answers a press by moving the pane. A shot proves
+# the pixels; the numbers say which strip was painted where, and that the text did
+# not have to give room to something drawn on top of it.
+titlebar 0
+size 1280 800
+connect sqlite files/seed.db
+frames 4
+
+# ---- when there is nothing for it to say --------------------------------
+# Fifteen lines fit in the pane. A strip would be a picture of everything already
+# on screen, and the editor keeps the sixty pixels it would otherwise take.
+fill 15
+frames 3
+expect mmOn 0
+expect mmW 0
+expect mmRows 0
+expect edW 994
+shot 130-nothing-to-show
+
+# ---- the strip, and the width it takes ----------------------------------
+fill 300
+frames 3
+# what the fill made, so the caret claim below has something to be equal to
+expect docLen 10305
+expect mmOn 1
+expect mmW 60
+expect mmH 453
+expect mmRows 262
+expect edW 934
+shot 131-the-strip
+
+# The pointer over the strip draws the rectangle a press there would produce, one
+# frame before the press: the answer to the click is visible while the click is
+# still only being considered. Same arithmetic, same rectangle, no second model of
+# where the pane would go.
+move 1242 300
+frames 2
+shot 132-where-a-press-would-go
+
+# The strip's own borders. The preview is asked of the press's own function and
+# mapped into the
+# strip the way the viewport box is, clamp included - the press's own clamp at
+# the ends - so it can only ever name a pane
+# position a press can reach. mmPrevIn is that statement: 1 while the rectangle sits
+# inside [mmY, mmY+mmH].
+move 1242 88
+frames 2
+expect mmPrevY 88
+expect mmPrevH 32
+expect mmPrevIn 1
+shot 137-hover-top-border
+move 1242 540
+frames 2
+expect mmPrevY 508
+expect mmPrevH 32
+expect mmPrevIn 1
+shot 138-hover-bottom-border
+move 1242 300
+frames 2
+expect mmPrevY 283
+expect mmPrevIn 1
+
+# A press jumps: the clicked row lands in the middle of the pane. 80% of 301 rows
+# is row 241, 21 px each, less half a pane.
+clickmm 80
+frames 3
+expect scrollY 4824
+shot 133-jumped-to-80
+
+# The press is not a press in the text: the caret stays where the document put it.
+# The number is the document's own length, which is where `fill` leaves the caret -
+# not a value copied off a previous run.
+expect caretByte 10305
+
+# Dragging inside the strip keeps the pane under the pointer, which is what the
+# scroll bar thumb does for the same reason - a handle that lags behind the hand
+# reads as broken, and a handle that only jumps makes the second half of a long
+# file impossible to walk through.
+pressmm 20
+movemm 45 45
+frames 2
+expect scrollY 2606
+movemm 62 62
+releasemm
+frames 3
+expect scrollY 3680
+shot 134-dragged-to-62
+
+# ---- more rows than pixels ----------------------------------------------
+# Three thousand lines do not put three thousand rectangles on screen: a pixel of
+# the strip takes a group of lines and shows one of them. mmRows stays at or under
+# the strip's own height however long the file gets.
+fill 3000
+frames 3
+expect mmOn 1
+expect mmH 453
+expect mmRows 376
+shot 135-three-thousand-lines
+
+# ---- the text keeps a floor ---------------------------------------------
+# A window narrow enough that the strip would leave fewer than twenty characters
+# of query has no strip: the editor keeps all 294 px it has, which is about thirty
+# characters of statement. The picture is not worth the query it covers up.
+size 460 800
+frames 4
+expect mmOn 0
+expect mmW 0
+expect edW 294
+shot 136-too-narrow

@@ -1,0 +1,34 @@
+# The launch rule on a folder that has never saved a connection: the form opens,
+# and behind it there is nothing to look at.
+#
+# The program does not start on a database of its own. There is no demo tab and
+# no canned catalog - a connection is a server or a file the person names
+# - so a first run has to ask. The `startup` command is the desktop's own launch
+# call (the one main() makes on an unscripted run); this folder is empty, so the
+# rule's answer is the form. Everything the requirement says about this state is
+# asserted here, and the state is the picture: the form up, the browser behind it
+# empty, the tab empty, the status bar saying what it says.
+
+titlebar 0
+size 1280 800
+frames 2
+
+# the launch rule, applied to a folder with no saved connections in it
+startup
+frames 3
+
+# the form is up, and it is the only thing up
+expect modal 3
+# nothing saved, nothing open, nothing listed anywhere: the browser the form
+# stands in front of has no rows to give back
+expect conns 0
+expect offRows 0
+expect treeRows 0
+expect nlive 0
+# and no database of its own arrived with the program: one tab, empty - no demo
+# tab, no canned query in it, nothing to run before a connection exists
+expect tabs 1
+expect docLen 0
+expectlabel tool.connlabel Not connected
+shot 400-a-fresh-folder-opens-the-form
+dump

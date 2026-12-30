@@ -1,0 +1,56 @@
+# The on-open highlight, part 2: a fresh process on the folder part 1 left.
+# The two tabs come back with their text, their names, their stars and their
+# copies - the restart offers the work, it does not consume it - and on the
+# first frame the explorer marks the saved connection the tab in front
+# remembers: the greyed row two.db keeps in the explorer. Not the first row -
+# that is one.db's - because a mark that landed on the first row would prove
+# nothing about where the tab in front pointed. Nothing connects on the way in,
+# nothing runs, and no copy is touched.
+#
+# This run takes its shots into a folder of its own, beside the part 1 run's,
+# and the Makefile's restart target deletes both after the walk: the highlight
+# the feature exists for has no pixel baseline of its own - the assertions
+# below are the authority, and the shots are evidence a person can look at.
+expect tabs 2
+expectname tab 0 SQLQuery1
+expectname tab 1 SQLQuery2
+expecttabtext 0 SELECT 8 AS openhl;
+expecttabtext 1 SELECT 7 AS openhl2;
+expect dirty 2
+expect cur 1
+expectbak 1 present
+expectbak 2 present
+expect conns 2
+expect conndisk 2
+expect nlive 0
+expect tabconn -1
+# Let the window draw: the restored tabs exist in the app from the first frame,
+# but the tree rows and the highlight are laid out when a frame renders - the
+# assertions below read both.
+frames 3
+# The tab in front remembers two.db, and two.db is a saved connection: its
+# greyed row - the second row, behind one.db's - is the mark. The mark is the
+# connection's row and nothing else: no tree was loaded under it, no statement
+# was run, no copy was consumed.
+expecttreesel two.db
+expect offSel 1
+expect treeown 8
+expectlabel tool.connlabel Not connected - two.db
+expect nMsg 0
+expect nlive 0
+shot 910-the-restored-session-marks-its-connection
+# The mark follows the tab: the tab behind it remembers one.db, and switching to
+# it moves the mark to one.db's row - the first row. A mark that stayed where
+# the open left it would be a stale highlight, and this is the assertion that
+# says it is not.
+clickid tabs 40 8
+frames 3
+expect cur 0
+expecttreesel one.db
+expect offSel 0
+expectlabel tool.connlabel Not connected - one.db
+expect nMsg 0
+expect nlive 0
+expectbak 1 present
+expectbak 2 present
+shot 911-the-mark-followed-the-tab-to-its-connection

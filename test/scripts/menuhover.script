@@ -1,0 +1,110 @@
+# The chrome menu row's hover must read in both schemes: the title bar's menu
+# titles (File Edit Query Connection Help) wash with the scheme's hover color
+# when the pointer is over one, and the step from the strip's resting tone to
+# that wash is the whole signal. A strip tone that sits next to the wash leaves
+# the hover drawing and reading as nothing - which is what the light theme's
+# title bar did until its resting tone moved off the wash (the operator's
+# report: "hovering the top menu row shows no hover highlight in light theme").
+# The walk hovers File in each scheme and asserts the row's own pixels: the row
+# changes between off and on, the resting strip carries its tone, and the hover
+# shot carries the wash - the exact colors, because a rectangle-wide "the
+# picture changed" cannot tell a 13-level step from a 4-level shimmer; the bug's
+# own signature was that the light row DID change, by 4 levels, and read as no
+# change. Title bar mode (titlebar 1) is the walk's shape because that is the
+# desktop's custom frame; the menu-bar mode's strip is a different tone
+# (panel_top) and its hover was never the report.
+# It then opens the menu and hovers the SAME x again: the wash box over the
+# title is one box in both states - same rect, same X extent, same colors - so
+# the open-state shot is pixel-equal to the retracted one over the title box
+# (the dropdown's shadow used to eat the wash's bottom band, and the light
+# scheme read that band as a dark smudge). The dropdown body's own tone is
+# asserted too, so the walk cannot pass by a menu that never opened.
+# Finally the walk crosses from File to Edit and pins the cross-fade's own
+# frames: the wash used to lerp its RGB from a transparent base, so every
+# mid-fade frame carried a colour below both endpoints - the dark flash the
+# operator saw moving between buttons (242 -> ~180 -> 229 in light, a smaller
+# 38 -> ~31 -> 52 in dark). The pins are the fixed-point ramp's exact frames
+# (the ramp is bit-identical by design): two ramp steps in and four steps in,
+# on both washes' probe pixels, and the walk lands on the hover tone.
+titlebar 1
+size 1280 800
+frames 3
+# --- dark first: the scheme the report calls correct, pinned by its own
+# numbers so a later edit cannot quietly move it
+shot mh-dark-off
+move 58 16
+frames 12
+shot mh-dark-on
+# --- the A->B cross-fade: File's wash leaves while Edit's arrives; every
+# frame of the crossing must sit between the two endpoint tones, never below
+# both. t1 is the ramp's 2nd step, t3 its 4th (move steps once, each shot
+# steps once, frames advances without shooting).
+move 108 16
+shot mh-dark-t1
+frames 1
+shot mh-dark-t3
+frames 10
+shot mh-dark-editon
+expectpix mh-dark-t1 mh-dark-t3 diff 36 0 81 32
+expectcolor mh-dark-t1 303032 atleast 1000 36 0 81 32
+expectcolor mh-dark-t3 2c2c2e atleast 1000 36 0 81 32
+expectcolor mh-dark-t1 2a2a2d atleast 1000 85 0 132 32
+expectcolor mh-dark-t3 2e2e31 atleast 1000 85 0 132 32
+expectcolor mh-dark-editon 343437 atleast 1000 85 0 132 32
+move 640 400
+frames 12
+expectpix mh-dark-off mh-dark-on diff 36 0 81 32
+expectcolor mh-dark-off 262628 atleast 1000 36 0 81 32
+expectcolor mh-dark-on 343437 atleast 1000 36 0 81 32
+# --- the same hover with the menu open: one box, same x, same rect
+click 58 16
+frames 30
+move 58 16
+frames 12
+shot mh-dark-open-on
+expectpix mh-dark-on mh-dark-open-on same 36 0 81 32
+expectcolor mh-dark-open-on 343437 atleast 1000 36 0 81 32
+expectcolor mh-dark-open-on 29292c atleast 1000 36 40 235 200
+key esc
+frames 6
+# --- the walk into light, the same one opttheme.script takes: the Options
+# dialog's theme pick, committed with OK, read live with no restart
+action OPTIONS
+frames 8
+optpick 0 1
+frames 4
+action OPTIONS_OK
+frames 8
+shot mh-light-off
+move 58 16
+frames 12
+shot mh-light-on
+# --- the same crossing in light, the scheme that flashed: the pins are the
+# same ramp's frames on the same probe pixels, between e5e5e9 and f2f2f4
+move 108 16
+shot mh-light-t1
+frames 1
+shot mh-light-t3
+frames 10
+shot mh-light-editon
+expectpix mh-light-t1 mh-light-t3 diff 36 0 81 32
+expectcolor mh-light-t1 e8e8ec atleast 1000 36 0 81 32
+expectcolor mh-light-t3 ededef atleast 1000 36 0 81 32
+expectcolor mh-light-t1 efeff1 atleast 1000 85 0 132 32
+expectcolor mh-light-t3 eaeaee atleast 1000 85 0 132 32
+expectcolor mh-light-editon e5e5e9 atleast 1000 85 0 132 32
+move 640 400
+frames 12
+expectpix mh-light-off mh-light-on diff 36 0 81 32
+expectcolor mh-light-off f2f2f4 atleast 1000 36 0 81 32
+expectcolor mh-light-on e5e5e9 atleast 1000 36 0 81 32
+click 58 16
+frames 30
+move 58 16
+frames 12
+shot mh-light-open-on
+expectpix mh-light-on mh-light-open-on same 36 0 81 32
+expectcolor mh-light-open-on e5e5e9 atleast 1000 36 0 81 32
+expectcolor mh-light-open-on ececef atleast 1000 36 40 235 200
+key esc
+frames 6

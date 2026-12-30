@@ -1,0 +1,116 @@
+# A SQLite database in the Object Explorer: what a file connection shows when it is
+# opened and its branches are pulled open one by one.
+#
+# A SQLite file IS the database, so the tree carries no "main" level between the
+# connection and its folders: Tables, Views and Programmability hang straight off
+# the connection node, and the file's one database is the connection: a
+# database row named after the file would be a level that says nothing, and
+# opening it would be a click spent to learn what the node above already knew.
+#
+# What is asserted, in order: the folders appear directly under the connection and
+# nothing else; a table, a view and a trigger each land in the folder they belong
+# to rather than all three in the first one; the table's Columns, Indexes and Keys
+# hold what SQLite really has - the index from CREATE INDEX under Indexes, the
+# index a UNIQUE constraint made under Keys; and Programmability holds exactly one
+# folder, because SQLite stores triggers in the database and stores no procedures
+# and no functions there at all.
+#
+# Row arithmetic: the pane starts at y=58 and rows are 22 px, so row n sits at
+# 2 + n*22 + 11 in the pane's own coordinates, and a chevron is clickable anywhere
+# left of its indent, which grows 16 px per level. Opening a branch pushes every row
+# below it down, which is what the branches are opened bottom-first for.
+titlebar 0
+size 1280 800
+frames 3
+mkdir conndb
+connect sqlite conndb/tree.db
+frames 6
+expect nlive 1
+# The catalog answers the folders before anything is pulled open: the file's
+# database is the connection itself, so there is no database row to answer with -
+# the folder rows are the answer, and the row count says no "main" row sits among
+# them.
+expectname tree 0 SQLite (tree.db)
+expectname tree 1 Tables
+expectname tree 2 Views
+expectname tree 3 Programmability
+expect treeRows 4
+
+# One table, one view, one trigger, one index: four objects, one of each kind this
+# tree is about. Made through the editor, because that is the path a person takes,
+# and a database the test harness built behind the program's back would skip it.
+text "CREATE TABLE t1 (a INTEGER PRIMARY KEY, b TEXT UNIQUE); CREATE VIEW v1 AS SELECT a FROM t1; CREATE TRIGGER tr1 AFTER INSERT ON t1 BEGIN SELECT 1; END; CREATE INDEX ix1 ON t1 (b);"
+frames 2
+action EXECUTE
+frames 20
+
+shot 310-a-sqlite-file-and-its-three-folders
+
+# Programmability, Views: bottom of the list first, so opening one branch
+# never moves the row the next click is aimed at. Tables arrives open with the
+# connection - the table list is what a connection is for - so it is not clicked.
+clickid explorer 30 101
+frames 6
+clickid explorer 30 79
+frames 6
+expectname tree 2 t1
+expectname tree 4 v1
+# seven rows and no more. The count is the assertion that says Programmability
+# holds one folder: Stored Procedures and Functions beside Triggers would make nine.
+expect treeRows 7
+# The trigger is standing in its own folder, and the note beside it names the table
+# it is attached to. A folder that holds it is worth more than a note that says
+# "trigger" next to a name in a folder called Tables, which is where this row used
+# to be: the query asked for tables and views and put whatever it got in the first
+# folder, and the Views folder was then marked loaded with nothing in it.
+expectname tree 6 Triggers
+# The folder itself carries no note: the note belongs to the trigger row inside it,
+# asserted at the end of this script where that row exists.
+# SQLite keeps triggers and nothing else of the kind. SQL Server's tree carries
+# Stored Procedures, Functions and Types under Programmability because SQL Server
+# stores those inside the database; SQLite has no place to put one, so a folder for
+# one here would be a folder that can never hold a thing however often it is opened.
+# The row count above is what says so - the tree is asked to hold seven rows and it
+# holds seven.
+shot 311-triggers-and-nothing-that-sqlite-cannot-store
+
+# The table's own folders. Opening Indexes pushes Keys down one row, which is why
+# the third chevron is aimed two rows lower than the second.
+clickid explorer 46 57
+frames 6
+expectname tree 3 Columns
+expectname tree 4 Indexes
+expectname tree 5 Keys
+clickid explorer 62 101
+frames 6
+expectname tree 5 ix1
+expectname detail 5 INDEX (b)
+clickid explorer 62 145
+frames 6
+expectname tree 7 sqlite_autoindex_t1_1
+expectname detail 7 UNIQUE (b)
+# Two spellings of one fact, in the two folders that mean different things: the
+# UNIQUE constraint is a key and the CREATE INDEX is an index. pragma_index_list
+# answers both with an `origin`, and the third origin it can answer with - `a`, an
+# automatic index the planner built for one statement and dropped afterwards - is
+# left out entirely, because it is not part of the schema and would not even be
+# there next time the folder is opened.
+# The key row is cut: `sqlite_autoindex_t1_1` is wider than the pane leaves at that
+# indent, and a row cut with no sign is a row that cannot be read. Resting the
+# pointer on it - `move` takes window coordinates, and the pane starts at y=58, so
+# row 7 is 58 + 2 + 7*22 + 11 - says the whole name.
+move 120 225
+frames 40
+expect tipOn 1
+expectname tip 0 sqlite_autoindex_t1_1
+shot 312-a-table-with-its-index-under-indexes-and-its-key-under-keys
+
+# and the trigger itself. Five rows were inserted above its folder by opening the
+# table and what hangs off it, so its row is 12 now, not the 6 it was when the
+# folder first opened.
+clickid explorer 46 255
+frames 6
+expectname tree 12 tr1
+expectname detail 12 on t1
+expect treeRows 13
+shot 313-the-trigger-under-the-folder-that-holds-it

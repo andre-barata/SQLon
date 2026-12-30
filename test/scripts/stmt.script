@@ -1,0 +1,103 @@
+# The statement terminator the person did not type.
+
+# GO says where a send ends; this says where a statement inside a send ends. A script of
+# statements separated only by line breaks is read as separate statements, and the answers
+# arrive separately - but the reading is only allowed where it is sure, so a query wrapped
+# over a line break, a CTE, an INSERT whose body is a query, and anything inside brackets or
+# inside a BEGIN ... END compound are left whole. Nothing is said about an inference: no
+# message, no mark in the gutter, no colour. The script on screen stays as it was typed.
+
+titlebar 0
+size 1280 800
+
+connect sqlite files/stmt.db
+frames 4
+
+# the sample tables the last section reads, made through the connection like any
+# database: Person and Address, the rows the session's scripts were written against
+text "CREATE TABLE Person (BusinessEntityID INTEGER, FirstName NVARCHAR(50), LastName NVARCHAR(50), EmailPromotion INTEGER, ModifiedDate DATETIME);\nINSERT INTO Person VALUES (1, 'Catherine', 'Abel', 0, '2007-04-01 00:00:00.000');\nINSERT INTO Person VALUES (2, 'Kim', 'Abercrombie', 1, '2007-04-01 00:00:00.000');\nINSERT INTO Person VALUES (3, 'Humberto', 'Achong', 0, '2011-05-31 00:00:00.000');\nINSERT INTO Person VALUES (4, 'Sham', 'Ahamed', 1, '2013-02-08 00:00:00.000');\nINSERT INTO Person VALUES (5, 'Gururangan', 'Alapati', 1, '2014-02-10 00:00:00.000');\nINSERT INTO Person VALUES (6, 'Lucy', 'Albrecht', 0, '2007-04-01 00:00:00.000');\nINSERT INTO Person VALUES (7, 'Marcel', 'Alencar', 1, '2014-06-15 00:00:00.000');\nINSERT INTO Person VALUES (8, 'Joseph', 'Alles', 0, '2007-04-01 00:00:00.000');\nINSERT INTO Person VALUES (9, 'Stuart', 'Alcorn', 1, '2007-04-01 00:00:00.000');\nINSERT INTO Person VALUES (10, 'Yuhui', 'Allport', 0, '2007-04-01 00:00:00.000');\nCREATE TABLE Address (AddressID INTEGER, AddressLine1 NVARCHAR(60), City NVARCHAR(30), StateProvinceID INTEGER, PostalCode NVARCHAR(15));\nINSERT INTO Address VALUES (1, '4726 - 11th Ave. N.E.', 'Redmond', 1, '98052');\nINSERT INTO Address VALUES (2, '9692 Pino Ln', 'Renne Iron', 58, '90523');\nINSERT INTO Address VALUES (3, 'Huehue Road', 'Oxnard', 58, '90523');\nINSERT INTO Address VALUES (4, '71220 Saint John Lk', 'Kenmore', 58, '90523');\nINSERT INTO Address VALUES (5, 'Belmont Drive', 'Portage', 84, '90523');"
+action EXECUTE
+frames 8
+
+# ------------------------------------------- four lines, four answers ------
+# Create, insert, read back, drop - four statements separated only by line breaks,
+# and only the first of the four ends with a semicolon the person typed. The words
+# go in through the ordinary `text` door, the same one anything typed arrives
+# through, so this is the statement-splitting reading exercised on real input.
+text "CREATE TABLE Some_Table (id INT, what NVARCHAR(20));\nINSERT INTO Some_Table (id, what) VALUES (1, 'a demo row')\nSELECT id, what FROM Some_Table\nDROP TABLE Some_Table"
+frames 2
+action EXECUTE
+frames 8
+expect sets 1
+expect rows 1
+expectcell 0 1 1
+expectcell 0 2 a demo row
+expect nMsg 4
+shot 276-four-lines-read-as-four-statements
+
+# the script on screen is still the script that was typed: the semicolons the console
+# inferred belong to the reading and never appear in the editor
+expect docLen 165
+
+# ------------------------------------- what the reading leaves alone -------
+# A query wrapped over line breaks is one query. Had this been split, the first line would
+# have been a syntax error and nothing would have come back.
+key a ctrl
+key delete
+text "SELECT id FROM Wrapped\nWHERE id < 4\nORDER BY id\n"
+frames 2
+action EXECUTE
+frames 6
+expect sets 0
+expect nMsg 1
+expect errLine 0
+shot 277-a-query-wrapped-over-a-line-break-is-one-query
+
+# an INSERT whose body is a query: the SELECT on the next line belongs to the INSERT, so
+# the row lands and the statement after it is the one that reads it back.
+key a ctrl
+key delete
+text "CREATE TABLE ins (n INT);\nINSERT INTO ins\nSELECT 7\nSELECT n FROM ins\n"
+frames 2
+action EXECUTE
+frames 8
+expect sets 1
+expect rows 1
+expectcell 0 1 7
+expect nMsg 3
+
+# a CTE: the brackets close and the SELECT that follows is the body, not a new statement.
+key a ctrl
+key delete
+text "WITH x AS (SELECT 1 AS a)\nSELECT a FROM x\n"
+frames 2
+action EXECUTE
+frames 6
+expect sets 1
+expect rows 1
+expectcell 0 1 1
+
+# ------------------------------------------------------ two answers, one batch ----
+# Two statements,
+# two result tabs: a batch of two answers with two answers, which is the row of
+# tabs below the grid saying there are two
+# answers in it.
+key a ctrl
+key delete
+text "SELECT BusinessEntityID FROM Person\nSELECT AddressID FROM Address\n"
+frames 2
+action EXECUTE
+frames 8
+expect sets 2
+expect rows 10
+expect setshown 0
+shot 278-two-statements-in-one-batch-are-two-answers
+
+clickset 1
+frames 4
+expect setshown 1
+expect rows 5
+shot 279-the-second-answer-is-the-other-tab
+
+tabs
+dump

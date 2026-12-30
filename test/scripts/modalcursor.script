@@ -1,0 +1,77 @@
+# The cursor over a dialog's segmented pills. The Connect form's visible field
+# set and its box rectangles are the form's state: filled by ui_modal_vis, laid
+# by the form's own rows. The dialog kinds that follow - Options, the unsaved
+# question - have no boxes at all, but the struct keeps the last form's set, and
+# ui_place_modal gives every open dialog a height, so the "not laid out yet"
+# guard cannot catch them. The cursor chain asked ui_field_under for the boxes
+# of any open dialog: with a form opened and cancelled once, a pointer over the
+# Options pills answered the server/port boxes the gone form left at the same
+# screen rows, and the I-beam said the pill takes text. The nodes already answer
+# this way - a box's node is visible only in its own form - and the fix gives
+# the struct reader the same rule: the field set belongs to the Connect form.
+# The walk pins both halves: the arrow over every pill of every dialog that has
+# no boxes (after a form has run, so the stale set is what it was), and the
+# I-beam still over the form's own boxes - the fix withholds the stale set, it
+# does not withhold the boxes.
+titlebar 0
+size 1280 800
+frames 3
+# A: a fresh process, straight into Options. No form has run, so the field set
+#    was never filled: nothing stale can answer, and the arrow is the answer.
+action OPTIONS
+frames 20
+moveid opt.seg.0 40 10
+frames 1
+expect cursor 0
+moveid opt.seg.1 40 10
+frames 1
+expect cursor 0
+moveid opt.seg.2 40 10
+frames 1
+expect cursor 0
+key esc
+frames 3
+# B: the reported sequence - the Connect form opened and cancelled once, then
+#    Options. The form's set and rectangles are what it left behind; the pills
+#    are controls, and the arrow is the answer. The old field rows sit at the
+#    same screen rows as the first two pill rows, which is where the I-beam
+#    used to land; the third row and the far end of the first are probed too.
+action CONNECT
+frames 20
+action MODAL_CANCEL
+frames 5
+action OPTIONS
+frames 20
+moveid opt.seg.0 40 10
+frames 1
+expect cursor 0
+moveid opt.seg.1 40 10
+frames 1
+expect cursor 0
+moveid opt.seg.2 40 10
+frames 1
+expect cursor 0
+moveid opt.seg.0 100 10
+frames 1
+expect cursor 0
+moveid conn.f1 100 10
+frames 1
+expect cursor 0
+moveid conn.f2 100 10
+frames 1
+expect cursor 0
+# C: the control - inside the Connect form the boxes still answer the I-beam
+#    and the pill still answers the arrow.
+key esc
+frames 3
+action CONNECT
+frames 20
+moveid conn.f1 100 10
+frames 1
+expect cursor 1
+moveid conn.f2 100 10
+frames 1
+expect cursor 1
+moveid conn.type 40 10
+frames 1
+expect cursor 0

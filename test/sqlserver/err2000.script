@@ -1,0 +1,23 @@
+# One statement that every server generation refuses, sent through the program's own
+# connect-and-execute path. `TOP (n)` with parentheses is 2005 syntax; a 2000 instance
+# rejects it, and that rejection is the whole test: the message the server sends is
+# written into the connection record by the driver's message handler, and the record
+# this program holds was copied out of a stack local in ui_live_open.
+#
+# The only statement the script sends after connecting is the one it came for. A run
+# that also asked for results, or opened a second connection, would fail for some other
+# reason first and the message count would stop meaning one thing. (A state assertion
+# is not a statement: expecttreedb reads the tree the connect left behind.)
+titlebar 0
+size 900 600
+frames 2
+connect tsql SQLOSERVER SQLODB SQLOUSER SQLOPASS
+frames 60
+# The landing (phase 36/38): a connect that named a database opens the explorer to it -
+# its row selected and expanded - on every server generation, 2000 included.
+expecttreedb SQLODB
+text "SELECT TOP (1000) * FROM nosuchtable;"
+frames 4
+action EXECUTE
+frames 40
+stat nlive

@@ -1,0 +1,23 @@
+# SQLon - the standing human simulator, driven the way a person drives it and
+# asserted the way a person notices.
+#
+# The form lands the session in the named database. Then the walk: every row the
+# pointer can touch in the explorer, top to bottom, a press on the name - and
+# after EACH press, the server's own word for where the tab's connection is,
+# compared with the label the window shows. A press that moves the session
+# behind the labels fails the run, naming the gesture.
+#
+# The gesture under test is browsing a
+# DIFFERENT database in the explorer: browsing must not send
+# USE [db] on the shared connection, or the last database browsed would become
+# the session's context while every label kept saying the landed name.
+# The walk notices on the press that causes it, by the server's answer, not by a
+# label.
+titlebar 0
+size 1000 700
+frames 3
+
+connect tsql SQLOSERVER SQLODB SQLOUSER SQLOPASS
+frames 60
+expecttreedb SQLODB
+humcheck

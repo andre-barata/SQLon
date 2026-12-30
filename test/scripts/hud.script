@@ -1,0 +1,52 @@
+# The profiling overlay: off at startup, on F6, off again on F6.
+# The frame times it prints are named by the script (hudframe): they come from the
+# wall clock in the running app, and a screenshot of a wall clock differs between
+# the plain build and the sanitizer build for reasons that have nothing to do with
+# the pixels. The batcher counters under them are the app's own and are not named.
+titlebar 0
+size 1280 800
+connect sqlite files/seed.db
+frames 4
+text "SELECT BusinessEntityID, FirstName, LastName FROM Person;"
+action EXECUTE
+frames 4
+expect hud 0
+shot 286-no-overlay-until-asked
+key f6
+frames 24
+expect hud 1
+hudframe 16.67 8.33
+shot 287-the-overlay-counting-the-frame
+key f6
+frames 2
+expect hud 0
+shot 288-the-overlay-asked-again-off
+
+# Shift+F6: every quad gets a one-pixel red line just inside its edge. The counters
+# under the overlay are the reason this is honest: the seam strips are not counted as
+# quads, so turning the picture inside out to look at it does not change what the
+# overlay says the picture costs. `seams` is how many strips were actually emitted -
+# a flag that flips while the number stays 0 would be a variable and not a feature.
+expect outline 0
+expect seams 0
+key f6 shift
+frames 4
+expect outline 1
+# 5032, not 5028: the connection's row now carries a Disconnect icon at its right edge,
+# which is one more sprite per outlined frame, four frames here. The same +5 at the
+# second number, which counts one frame more.
+shot 296-every-quad-gives-its-own-edge
+key f6 shift
+frames 2
+expect outline 0
+# One frame's worth more than the four outlined frames: the frame that carried the key
+# was drawn before the key was read, and the frame after it drew nothing. A number that
+# kept climbing here would mean the flag does not reach the batcher.
+#
+# 4400, not 4390: the toolbar carries one more button and one more separator
+# in every frame now - the Options button and the gap before it - and the
+# frame's seam rectangles rose by ten with the two nodes: their plates and
+# icons, and the clip groups they add around them. Measured alone the button
+# charges fifteen and the separator five; together the two nodes' clip groups
+# batch against each other and the pair charges ten.
+expect seams 4400

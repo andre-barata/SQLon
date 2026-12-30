@@ -1,0 +1,523 @@
+# SQLon - a box of text, edited
+#
+# Every question this program asks is asked in one of these: the file to open, the
+# name to save it as, the server, the database, the user, the pattern to search
+# for. The dialogs had grown the list of answers, the seeding, the offers and the
+# refusals, and had not grown the box: in both dialogs the left arrow moved
+# nothing, Backspace deleted nothing, Delete and Home worked, and Ctrl+A then two
+# typed characters lost the first one. All four are one line of code - the box
+# asked for the codepoint before the caret by handing the helper the caret's own
+# offset, and for ordinary ASCII that answers "here". A screenshot of a box whose
+# arrows do nothing is a screenshot of a box.
+#
+# So the box is now one thing with one set of rules, and the three places that
+# hold text - the dialogs, the path box, the find bar - go through it. The find
+# bar had the weakest version of all: a character array with a Backspace bolted
+# on, which is why the pattern could only ever be typed at the end and a typo in
+# the middle of it meant retyping the whole search.
+#
+# What is asserted, in order: the arrows, Home, End, Delete and Backspace move and
+# delete what they name, in the box of a dialog that has a value in it; Ctrl+A
+# followed by typing keeps both characters; a word, a word backwards, and the
+# selection between them; a double click taking the word under the pointer; a
+# click near the left edge of a box whose text is scrolled putting the caret on
+# the character that is *there* rather than the third one in the value, which is
+# off screen (the number that says the click and the draw agree is `hitdev`: how
+# far the caret the click chose sits from the pixel the pointer was on, as the
+# draw would put it); a press and a drag that follows the pointer and survives the
+# release; the box that hides its text, which now takes the pointer by the same
+# rule as every other box - the press puts the caret on the square under it and
+# the drag extends from there - edited backwards with the keyboard like any
+# other; the find bar's pattern fixed in the middle instead of retyped; Insert,
+# which pastes with Shift and does nothing on its own; a drag that starts in a box
+# and comes up outside the panel, which ends the selection and answers nothing -
+# the dialog stays open with its name; and the box's caret, which
+# blinks on the editor's clock with the editor's grace, proven by two shots of the
+# same dialog whose only difference is 28 pixels of caret.
+#
+# The state is asserted because the pixels cannot say it, and the shots are there
+# for what the state cannot say: what a selected box looks like - the same colour
+# and the same caret as every other selected box - and text that stays inside the
+# box it is written in.
+titlebar 0
+size 1280 800
+frames 3
+mkdir conndb
+
+# ------------------------------------------------------- the keys of a box ----
+# A box opened on a value it was given, which is the usual case: the file you are
+# on, the server you last used. The caret starts at the end of that value, and
+# what happens next is the whole of what a box is for.
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+expect modaltype 1
+mclick field 0
+frames 2
+expect modalfoc 0
+key a ctrl
+type "conndb/one.db"
+frames 2
+expectname field 0 conndb/one.db
+expect foclen 13
+expect foccaret 13
+expect focsel -1
+shot 140-box-as-typed
+key left
+frames 2
+# Left moved: byte 12 of 13, not the 13 it was
+expect foccaret 12
+key left
+key left
+frames 2
+expect foccaret 10
+# moving alone never selects
+expect focsel -1
+key right shift
+frames 2
+expect foccaret 11
+# and moving with Shift anchors where the caret was
+expect focsel 10
+shot 141-selection-in-box
+key delete
+frames 2
+# the selection went, whole, in one key
+expectname field 0 conndb/onedb
+expect foccaret 10
+key left ctrl
+frames 2
+# one word back, separator included
+expect foccaret 7
+key backspace ctrl
+frames 2
+# and the word plus what led to it, deleted
+expectname field 0 onedb
+expect foccaret 0
+type "conndb/"
+frames 2
+expectname field 0 conndb/onedb
+expect foccaret 7
+key end
+key left
+key left
+frames 2
+# the caret moved between two characters that were already on screen
+expect foccaret 10
+type "."
+frames 2
+expectname field 0 conndb/one.db
+expect foccaret 11
+shot 142-name-repaired
+
+# ------------------------------------------------- the pointer, in a box ------
+# A double click takes the word the pointer is on - the same rule the editor beside
+# the dialog uses, because a name is a name in both.
+mrec field 0 -20 12
+frames 2
+dbl
+frames 2
+expect focsel 11
+expect foccaret 13
+shot 143-word-under-pointer
+
+# A value longer than the box, which is the normal case for a path: the box shows
+# the end of it and the beginning is off to the left. A click near the left edge
+# answers with the character on screen, not with a byte off the value's start:
+# the click measures the text from wherever the scroll had put it, the same origin
+# the draw uses. `hitdev` is the agreement between the two:
+# how far the caret the click chose sits from the pixel the pointer was on, as the
+# draw would put it.
+#
+# Thirty frames between the clicks, because two clicks this side of 450 ms at nearly
+# the same pixel are a double click, and this script is not making one.
+#
+# The value runs out of the box at both ends when it is scrolled, and it is clipped
+# to the box: the shots show text cut at the border rather than text running on over
+# the panel, the label and the scrim outside the dialog.
+key a ctrl
+type "C:\\Users\\someone\\Documents\\SQL Server\\Management Studio\\Scripts\\Script9.sql"
+frames 2
+expect foclen 75
+expect foccaret 75
+# The caret sits at the end of the letters, not at the end of the box. The scroll
+# off the left edge is one number, and the glyphs, the caret, the selection band
+# and the pointer's hit test each compute "which pixel is this character" on their
+# own; when the scroll was charged twice to the glyphs, the caret stood a hundred
+# pixels right of the last letter, against the border, next to nothing. `caretext`
+# is the gap between the caret the draw made and the end of the text the draw made,
+# with the caret at the end of the value - the state a person is in while typing.
+# One or two pixels here because this name's last letter lands on the box's inner
+# edge and the caret steps inside it to stay off the border: reintroducing the
+# double charge reads 88 in this box and 336 in the find bar, which is what a
+# disagreement looks like.
+expect caretext 2
+# The offsets below are counted back from the box's right edge, because the box
+# gives some of its width to the Browse button: a point made 130 px in from the end
+# is the same point at either width, and one made 300 px in from the start falls
+# outside the box once the button is there.
+mclick field 0 -130 12
+frames 30
+expect foccaret 54
+expect hitdev 1
+mclick field 0 20 12
+frames 30
+# near the left edge of a narrower box: the box holds fewer of the name, so the
+# character at that edge is further along it than it was in the wider box
+expect foccaret 24
+expect hitdev 3
+shot 144-clicked-mid-path
+
+# Back at the end of the name: the caret is again where the letters stop, and the
+# letters stop inside the box rather than under its border.
+key end
+frames 2
+expect foccaret 75
+expect caretext 2
+shot 144b-end-of-a-long-name
+
+# A press puts the caret down, a drag drags it, and the release does not take the
+# selection back: the button going down is where the caret belongs, and a caret that
+# waits for the release cannot be dragged with.
+mpress field 0 -130 12
+frames 2
+expect foccaret 54
+expect focsel -1
+mrec field 0 -280 12
+frames 2
+expect foccaret 32
+expect focsel 54
+expect hitdev 0
+shot 145-drag-in-the-box
+release
+frames 2
+expect foccaret 32
+expect focsel 54
+
+# ------------------------------------------------------ the box that hides ----
+# The squares stand for characters, but they are a uniform grid the draw lays out,
+# so the pointer maps to one by the same arithmetic the draw uses: the press puts
+# the caret on the square under it and the drag extends from there, the rule every
+# other box follows. What the squares still cannot say is which character a caret
+# sits beside, so the keyboard does the rest of a wrong password's correction.
+mclick type 0
+frames 2
+mclick auth 0
+frames 2
+expect modalauth 0
+mclick field 4
+frames 2
+key a ctrl
+type "hunter2"
+frames 2
+expectname field 4 hunter2
+expect passlen 7
+key left
+frames 2
+expect foccaret 6
+key delete
+frames 2
+expectname field 4 hunter
+expect passlen 6
+shot 147-hidden-box-corrected
+# The pointer works in the box of squares too, by the rule every other box
+# follows: the press puts the caret on the square under it (the third from the
+# left here), and a drag extends from there - here out past the end of the
+# squares, where the caret stops at the last one and the anchor stays where the
+# press put it. `passsel` says a run is picked out; the shot shows the band, the
+# same colour and height an unmasked box wears. 30 frames back from the last
+# click, because two clicks this side of 450 ms at nearly the same pixel are a
+# double click, and this script is not making one.
+frames 30
+mpress field 4 24 12
+frames 2
+expect foccaret 2
+expect passsel 0
+move 1275 400
+frames 2
+expect foccaret 6
+expect passsel 1
+shot 147b-drag-in-the-hidden-box
+release
+frames 2
+# the release that ends a selection in the box answers nothing, wherever it lands
+expect passsel 1
+expect modal 3
+key esc
+frames 3
+expect modal 0
+
+# --------------------------------------------------- the same box, in the bar -
+# The find bar's pattern: typed a character at a time in the old build, with a
+# Backspace at the end of it and nothing else. It is the same box now, so the
+# arrows reach the middle of a pattern and a typo in it costs one character.
+text "SELECT one FROM two WHERE three = 1"
+frames 2
+action FIND
+frames 3
+type "one"
+frames 2
+expectname find 0 one
+expect foclen 3
+expect foccaret 3
+# the box with the keyboard is the find box
+expect focbox -2
+key left
+frames 2
+expect foccaret 2
+type "X"
+frames 2
+# inserted in the middle, not on the end
+expectname find 0 onXe
+key delete
+frames 2
+expectname find 0 onX
+key home
+key right shift
+key right shift
+frames 2
+expect focsel 0
+expect foccaret 2
+key backspace
+frames 2
+expectname find 0 X
+shot 148-pattern-edited
+key a ctrl
+type "WHERE"
+frames 2
+expectname find 0 WHERE
+# The bar's box is 220 px and a pattern is often longer than that, so the same
+# question arises here: does the caret the bar draws sit at the end of the letters
+# the bar draws, or at the end of the box? -1 would mean the caret had gone back to
+# the middle of the pattern, where the distance is about scrolling and not about
+# the two agreeing.
+type " and a great many more characters than the box has room for"
+frames 2
+expect caretext 0
+shot 148b-long-pattern
+key a ctrl
+key delete
+frames 2
+type "WHERE"
+frames 2
+expectname find 0 WHERE
+key enter
+frames 3
+# the pattern found, the match selected
+expect caret 25
+expect focus 0
+shot 149-pattern-found
+
+# ------------------------------------------- Insert, and not Insert by itself -
+# Shift+Ins is the other keyboard's paste, and it pastes. Insert on its own does
+# nothing: a paste nobody asked for is the worst thing a stray key can do to a name
+# that is being typed. (Ctrl+V, tested in the run above, replaces an open selection
+# rather than adding to it - the value above is what the clipboard held, doubled.)
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+mclick field 0
+frames 2
+type "server.example"
+frames 2
+key a ctrl
+frames 1
+expect focsel 0
+key c ctrl
+frames 1
+key end
+frames 2
+expect focsel -1
+key insert shift
+frames 2
+expect foclen 28
+expectname field 0 server.exampleserver.example
+key insert
+frames 2
+expect foclen 28
+shot 150-insert-pasted
+key esc
+frames 3
+expect modal 0
+
+# ------------------------------------- a release that is not an answer --------
+# The drag starts in the box and the pointer wanders out of the panel on its way to
+# wherever it was going. Where it came up says nothing about the name that was just
+# marked: the pointer left the box, not the question. The dialog does not close:
+# a selection that could only be finished by landing
+# back inside the panel is a selection that cannot be finished at all.
+action OPEN
+frames 3
+mclick field 0
+frames 2
+type "orders"
+frames 2
+expect pathlen 6
+# 30 frames: past the double click window, so what follows is one press
+frames 30
+mpress field 0 20 12
+frames 2
+expect foccaret 2
+move 1275 400
+frames 2
+expect foccaret 6
+expect focsel 2
+release
+frames 3
+expect modal 4
+expect pathlen 6
+expect foccaret 6
+expect focsel 2
+shot 151-drag-outside-panel
+key esc
+frames 3
+expect modal 0
+
+# The bar, the same rule: it goes away when a click says so, and a release that was
+# ending a selection in the pattern box says nothing about the search.
+key f ctrl
+frames 3
+expect findOn 1
+key a ctrl
+type "one"
+frames 2
+# inside the pattern box, dragged out to the blank at the end of the row. The
+# offsets are read off the bar the layout made: the box starts 54 px in and ends 274
+# px in, so 150 is in it and 500 is not.
+moveid findbar 150 18
+press
+moveid findbar 500 18
+frames 1
+release
+frames 3
+expect findOn 1
+expect focus 3
+expectname find 0 one
+shot 152-drag-off-the-bar
+key enter
+frames 2
+expect focus 0
+
+# ---------------------------------------- the caret in a box blinks -----------
+# A box with the keyboard has a caret that comes and goes, on the editor's clock
+# (NG_CARET_BLINK_HZ) and with the editor's grace: solid for NG_CARET_HOLD_MS
+# after anything moved it, so it never winks out under a hand that is working. The
+# phase is arithmetic on the session clock, so the frame counts below are counted
+# from the last keystroke in this script and would move if the frames before them
+# moved - which is the nature of a blink: it is a thing that happens at a time.
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+mclick field 0
+frames 2
+type "orders"
+frames 2
+expect caretOn 1
+frames 16
+expect caretOn 1
+shot 153-caret-held
+frames 13
+expect caretOn 1
+frames 19
+expect caretOn 0
+shot 154-caret-away
+frames 25
+expect caretOn 1
+frames 25
+expect caretOn 0
+frames 25
+expect caretOn 1
+key esc
+frames 3
+expect modal 0
+
+# ------------------------------------------- what the pointer says it is over --
+# The I-beam belonged to the editor, and to a drag once it had started. Everything
+# else that takes text - the find bar's pattern box, the path box, the Connect
+# form - showed an arrow, which is what a box that will not take text shows. The
+# cursor now asks the question the press already answers, through the same
+# function: is this pointer inside a text box. That the click and the cursor
+# agree about a box is what this pins.
+#
+# No screenshot can show any of it. The cursor is drawn by the window system, not
+# by this program, so the `cursor` statistic is the only way to see the decision.
+key f ctrl
+frames 3
+moveid findbar 150 12
+frames 1
+expect cursor 1                 # the pattern box: text goes here
+moveid findbar 150 44
+frames 1
+expect cursor 1                 # and the box below it, which is text just as much
+moveid findbar 10 12
+frames 1
+expect cursor 0                 # the blank at the start of the row is not text
+moveid findbar 356 10
+frames 1
+expect cursor 0                 # the Match case square is a control, not a box
+moveid findbar 393 44
+frames 1
+expect cursor 0                 # nor is Replace
+moveid findbar 464 44
+frames 1
+expect cursor 0                 # nor is Replace all
+moveid findbar 472 16
+frames 1
+expect cursor 0                 # nor the Find button on the row above
+moveid findbar 530 16
+frames 1
+expect cursor 0                 # nor the cross in the corner
+key esc
+frames 3
+
+# the open dialog's boxes, and the things beside them that are not boxes
+action CONNECT
+frames 3
+# The form opens on SQL Server, and this section is about the boxes only the other
+# half has - the file box and the button beside it.
+mclick type 1
+frames 2
+mrec field 0 0 6
+frames 1
+expect cursor 1                 # the file box of the SQLite half of the form
+mrec field 0 0 -400
+frames 1
+expect cursor 0                 # deliberately off the near edge of the same box
+mrec browse 0 0
+frames 1
+expect cursor 0                 # a button is pressed, not typed in
+mrec type 0
+frames 1
+expect cursor 0                 # a choice, not text
+key esc
+frames 3
+
+# the editor's rule, pinned next to the new ones: the text takes the caret, and the
+# gutter with its line numbers and fold markers does not
+connect sqlite files/seed.db
+frames 4
+move 600 140
+frames 1
+expect cursor 1
+move 14 140
+frames 1
+expect cursor 0
+# the splitter between the explorer and the editor is a handle, and it wins over any
+# text on either side of it
+moveid split.v 1 300
+frames 1
+expect cursor 2                 # SQLO_CUR_SIZE_WE
+# the grid is chosen a cell at a time, never typed into: an I-beam there would
+# promise an editor this program does not have
+text "SELECT * FROM Person;"
+action EXECUTE
+frames 6
+move 700 640
+frames 1
+expect cursor 0
+# and a column edge in that same grid is a width to pull, which is a different
+# sentence and gets a different cursor. The edge depends on the horizontal scroll and
+# on any width a person dragged, so the app measures it (ui_grid_col_edge) and this
+# script only asks about the middle of a cell above it.

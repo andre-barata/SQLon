@@ -1,0 +1,270 @@
+# SQLon - the find bar's second box: replace.
+#
+# One pattern searched and one string written, the two buttons that act on them, and
+# the case rule both of them obey. The assertions are about the document, the status
+# sentence and which occurrence got selected - not about pixels alone: a replace that
+# wrote the wrong bytes, the wrong number of times, or over a selection that was never
+# a match would still draw a perfectly ordinary window.
+
+# replace: one box searched, one box written, and the two buttons that act on them
+action NEW_QUERY
+frames 2
+text "SELECT name, NAME FROM name WHERE name IS NULL;"
+frames 2
+action FIND
+frames 2
+type "name"
+key enter
+frames 3
+shot r0-one-selected
+
+# Ctrl+H is the key that opens the bar at the second box: a person who means to
+# replace does not want to click across the bar first
+key h ctrl
+frames 2
+expect focus 4
+type "nom"
+frames 2
+expectname repl 0 nom
+shot r1-boxes-filled
+
+# Enter in that box replaces the one match that is selected, and selects the next.
+# The search ignores case here, so the second match is the upper-case NAME.
+key enter
+frames 3
+expectdoc SELECT nom, NAME FROM name WHERE name IS NULL;
+expectlabel st.left Replaced - next "name" selected
+
+key enter
+frames 3
+expectdoc SELECT nom, nom FROM name WHERE name IS NULL;
+shot r2-two-replaced
+
+# the button that does the rest at once
+clickid findbar 464 38
+frames 3
+expectdoc SELECT nom, nom FROM nom WHERE nom IS NULL;
+expectlabel st.left Replaced 2s "name"
+shot r3-after-replace-all
+
+# one undo step undoes the whole run of Replace all, not one replacement of it
+action UNDO
+frames 3
+expectdoc SELECT nom, nom FROM name WHERE name IS NULL;
+shot r4-undo-one-step
+
+# Replace must not write over text it never showed as a match. The pattern box still
+# holds "name"; Ctrl+A in it selects the pattern rather than the document behind the
+# bar, which is what lets a new one be typed over it.
+action NEW_QUERY
+frames 2
+text "SELECT abc FROM t;"
+frames 2
+action FIND
+key a ctrl
+type "abc"
+frames 2
+key h ctrl
+frames 2
+expectname find 0 abc
+expectname repl 0 nom
+# nothing is selected: the button searches instead of writing
+clickid findbar 393 38
+frames 3
+expectdoc SELECT abc FROM t;
+expectlabel st.left Nothing selected that matches - jumped to the next one
+# and now the match is selected, so the same button writes it
+clickid findbar 393 38
+frames 3
+# the replacement box still holds "nom" from the tab above, and it is what gets written
+expectdoc SELECT nom FROM t;
+shot r5-refused-then-replaced
+
+# Match case: the square was drawn for as long as the bar existed, and nothing ever
+# set it. Ticking it has to change which occurrence the search answers with.
+action NEW_QUERY
+frames 2
+text "SELECT name, NAME FROM t;"
+frames 2
+expect findCase 0
+action FIND
+key a ctrl
+type "NAME"
+frames 2
+key enter
+frames 3
+# case-insensitive: the first match is the lower-case one, ending at byte 11
+expect caretByte 11
+clickid findbar 356 10
+frames 2
+expect findCase 1
+expectlabel st.left Find matches case
+key enter
+frames 3
+# case-sensitive: only the upper-case one answers, ending at byte 19
+expect caretByte 17
+shot r6-match-case-ticked
+clickid findbar 356 10
+frames 2
+expect findCase 0
+key enter
+frames 3
+expect caretByte 11
+
+# Replace all, with the case rule on: the upper-case occurrence is not the pattern and
+# has to survive. Without this case the flag in the replace-all loop is unasserted - a
+# mutation that hardwired it to "ignore case" passed every assertion above.
+action NEW_QUERY
+frames 2
+text "SELECT name, NAME FROM name;"
+frames 2
+action FIND
+key a ctrl
+type "name"
+frames 2
+key h ctrl
+frames 2
+expectname repl 0 nom
+clickid findbar 356 10
+frames 2
+expect findCase 1
+clickid findbar 464 38
+frames 3
+expectdoc SELECT nom, NAME FROM nom;
+expectlabel st.left Replaced 2s "name"
+shot r7-replace-all-case-sensitive
+# the same run with the rule off takes the last one too
+clickid findbar 356 10
+frames 2
+expect findCase 0
+clickid findbar 464 38
+frames 3
+expectdoc SELECT nom, nom FROM nom;
+expectlabel st.left Replaced 1 "name"
+
+# Which box owns the caret once the button comes up. The press puts the focus on the
+# box under the pointer; the release that ends a selection has to hand it back to that
+# same box. Handing it back to the pattern box unconditionally - which is what this
+# line did when the bar had only one box - makes a click in the replacement box land as
+# a click in the pattern box: the caret goes where you clicked and walks back the
+# moment you let go.
+expect focus 4
+clickid findbar 150 12
+frames 2
+expect focus 3
+clickid findbar 150 44
+frames 2
+expect focus 4
+# and a drag that starts in the lower box and comes up on the blank at the end of the
+# row: the bar stays up, and the caret stays in the box the drag began in
+moveid findbar 150 44
+press
+moveid findbar 500 44
+frames 1
+release
+frames 2
+expect focus 4
+expect findOn 1
+shot r8-focus-stays-in-the-lower-box
+
+# --------------------------------- a selection the keyboard has left behind ---
+# The band that says "this text is picked out" belongs to the box being edited. Tab
+# from the pattern to the replacement and the pattern box keeps showing its band while
+# the keys work next door: it reads as something still selected that the keys on screen
+# can no longer type over, delete or copy. Tab out, the band goes; the caret stays where
+# it was, so Tab back finds the text and the position, just not the picking-out.
+clickid findbar 150 12
+frames 2
+expect focus 3
+key a ctrl
+frames 1
+expect findsel 1
+key tab
+frames 2
+expect focus 4
+expect findsel 0
+expect replsel 0
+key tab
+frames 2
+expect focus 3
+expect findsel 0
+# and the other way round: picked out in the lower box, Tab up, gone
+key a ctrl
+frames 1
+expect findsel 1
+clickid findbar 150 44
+frames 2
+expect focus 4
+expect findsel 0
+expect replsel 0
+shot r9-no-selection-left-behind
+
+# ------------------------------------- the pointer, in the replacement box ----
+# The replacement box takes the pointer by the rule every box follows: the press
+# puts the caret on the character under it, and the drag extends from there. The
+# press below is on the first square of the box, before the caret (the box still
+# holds "nom" from above, with the caret at its end), and the drag runs past the
+# end of the text, where the caret stops at the last character and the anchor
+# stays where the press put it - a selection, which is what `replsel` says. The
+# bar closing mid-drag is the one thing that takes the drag away, and it takes it
+# the same way for both boxes.
+moveid findbar 80 44
+press
+frames 1
+expect focus 4
+moveid findbar 400 44
+frames 1
+release
+frames 2
+expect replsel 1
+shot r9b-drag-selects-in-the-replace-box
+
+# ------------------------------- the bar's own controls: Find and close -------
+# The bar says what it does: a Find
+# button over Replace, and a cross in the corner. Enter searches, Esc closes.
+# The panel's own background is not a control: it is the whole panel, it reads as
+# decoration, and it must not fire on a release that
+# began anywhere on it, including a release that was only letting go of a
+# selection that slipped off the end of a box.
+action NEW_QUERY
+frames 2
+text "SELECT name FROM t; -- name"
+frames 2
+action FIND
+key a ctrl
+type "name"
+frames 2
+expect findOn 1
+# the Find button: 1180,138 42x22 in a bar at 708,130, so 472 in and 16 down
+clickid findbar 472 16
+frames 3
+expect caretByte 11
+expectlabel st.left Found "name"
+expect findOn 1
+# a second press takes the next occurrence - the button answers the way Enter does
+clickid findbar 472 16
+frames 3
+expect caretByte 27
+# and the blank of the panel is only the blank
+# of the panel: it does not dismiss - the bar is still up and the pattern is still in it
+moveid findbar 200 10
+press
+moveid findbar 400 60
+frames 1
+release
+frames 2
+expect findOn 1
+expect caretByte 27
+expectname find 0 name
+shot r10-panel-background-is-not-a-control
+# the cross in the corner closes it: 1230,138 22x22, so 530 in and 16 down
+clickid findbar 530 16
+frames 3
+expect findOn 0
+expect focus 0
+# the pattern survives being closed, and Ctrl+F brings the bar back with it
+key f ctrl
+frames 2
+expect findOn 1
+expectname find 0 name
+shot r11-close-box-closed-it

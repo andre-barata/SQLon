@@ -1,0 +1,156 @@
+# A cell in the result grid, chosen by the pointer.
+#
+# Clicking a cell made it blank. The cell's own shade was painted in the block at
+# the end of the grid painter that draws the cell's border, so the rectangle went
+# down over the letters that had just been drawn: every other cell kept its text
+# and the one you had chosen lost it. Nothing in the battery had ever clicked a
+# cell, which is how it survived 169 screenshots.
+#
+# What is asserted here is the pair the eye uses: the click picks the row and
+# column that are under it, and the picture still shows the word that belongs to
+# that cell.
+
+titlebar 0
+size 1280 800
+connect sqlite files/grid.db
+frames 4
+text "CREATE TABLE t (id INTEGER, word TEXT); INSERT INTO t VALUES (1,'one'); INSERT INTO t VALUES (2,'two'); INSERT INTO t VALUES (3,'three'); SELECT id, word FROM t ORDER BY id;"
+action EXECUTE
+frames 6
+
+expect sets 1
+expect rows 3
+expect bottomTab 0
+expect selRow -1
+expect selCol -1
+# the one counter the window keeps: a batch with
+# a single answer says its row count in the status bar, not only inside the panel
+expectlabel st.left 3 rows
+expectlabel bt.results Results
+layout
+shot 210-no-cell-chosen
+
+# 200 px in from the left edge of the grid and 60 px down: the second row, the
+# word column. The offsets are measured against the layout above rather than
+# guessed, and the selection that comes back is checked against the cell that
+# holds the word - so a grid whose columns moved says so instead of clicking air.
+clickid results 200 60
+frames 4
+expect selRow 1
+expect selCol 2
+expectcell 1 2 two
+# Both scroll bars run to the bottom edge of the pane that owns them. When the grid
+# lost its row-count strip, the 18 px it had reserved for that strip did not go with
+# it: the horizontal bar hung in the gap and a row of data drew under it.
+expect hbarGap 0
+expect vbarGap 0
+# the picture is the proof that the letters survived the shade: the chosen cell
+# reads 'two'
+shot 211-chosen-cell-reads
+
+# a second click moves the choice; the first cell is a row of the answer again
+clickid results 95 84
+frames 4
+expect selRow 2
+expect selCol 1
+# 95 px in is the id column, so the value under that click is the number, not the
+# word - expectcell counts grid columns the way the grid lays them out (0 is the
+# row-number gutter), which is the same indexing selCol reports.
+expectcell 2 1 3
+shot 213-other-cell-chosen
+
+# clicking past the last column selects nothing: the empty part of a row is not a
+# cell, and a selection there would point at no value at all
+clickid results 900 60
+frames 4
+expect selCol -1
+shot 214-past-the-last-column
+
+# The row bar has to have a band of its own at the bottom of the pane.
+#
+# Its track is translucent
+# (a quarter of black over whatever is underneath), so the
+# bar's width comes out of the rows, which also means the scroll range is eight
+# pixels longer: the last row of the answer can be brought up out of the band
+# instead of ending inside it.
+#
+# A grid that fits its columns has no row bar, so this is a wide answer on purpose:
+# ten wordy columns overflow the pane, forty rows overflow the height, and both bars
+# are up at once - the corner where they meet is covered by the shot too.
+text "CREATE TABLE w(a1 TEXT,a2 TEXT,a3 TEXT,a4 TEXT,a5 TEXT,a6 TEXT,a7 TEXT,a8 TEXT,a9 TEXT,a10 TEXT); INSERT INTO w WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<40) SELECT 'column-'||i||'-alpha','column-'||i||'-bravo','column-'||i||'-charlie','column-'||i||'-delta','column-'||i||'-echo','column-'||i||'-foxtrot','column-'||i||'-golf','column-'||i||'-hotel','column-'||i||'-india','column-'||i||'-juliett' FROM s; SELECT a1,a2,a3,a4,a5,a6,a7,a8,a9,a10 FROM w ORDER BY rowid;"
+action EXECUTE
+frames 6
+expect rows 40
+expect gridHBar 1
+expect gridBar 1
+expect rowBarOverlap 0
+# dragged past the end, which clamps to it: the row that lands at the bottom of the
+# body is the fortieth, and it is whole. `expectcell` reaches it by index; the shot
+# is what shows it is not cut by a scroll bar.
+bargrab gridBar
+barhold gridBar 400
+frames 4
+expect gsatmax 1
+expect rowBarOverlap 0
+expectcell 39 10 column-40-juliett
+shot 215-the-last-row-clear-of-the-bar
+
+# --- multiline cells: display folds the breaks, copy keeps them ------------
+# The grid shows one line
+# per cell - every CR, LF or CRLF is one space, in the paint and in the width
+# measure alike - while the clipboard still receives the raw value, breaks and
+# all. The shots are the display; the expectclip lines are the copy.
+action NEW_QUERY
+frames 2
+text "CREATE TABLE tml (id INTEGER, note TEXT);"
+action EXECUTE
+frames 4
+text "INSERT INTO tml VALUES (1, 'first' || char(10) || 'second');"
+action EXECUTE
+frames 4
+text "SELECT id, note FROM tml ORDER BY id;"
+action EXECUTE
+frames 5
+grid
+expect sets 1
+expect rows 1
+shot 216-multiline-cell
+# the single-cell copy: raw, with the break inside the value
+clickid results 200 40
+frames 3
+expect selRow 0
+expect selCol 2
+action COPY_CELL
+expectclip "first\nsecond"
+# the row copy: same TSV shape as before, each value still raw
+action COPY_ROW
+expectclip "1\tfirst\nsecond"
+shot 217-multiline-copied
+
+# --- what the keyboard copies: gutter chooses the row, a cell chooses the cell
+# A click on the row-number gutter (the left margin, column 0) selects that
+# whole row - it highlights, no cell border is drawn - and Ctrl+C and Ctrl+Ins
+# copy it; a click on a data cell puts the grid back into cell mode, where the
+# same two keys copy just that cell. The keys are the point: the copy actions
+# above call ui_action directly, while these go through the same key dispatch
+# the desktop gets, so a binding that only the menu could reach fails here.
+clickid results 20 40
+frames 3
+expect selRow 0
+expect selCol 0
+key c ctrl
+expectclip "1\tfirst\nsecond"
+shot 218-grid-gutter-row-selected
+# Ctrl+Ins, the other keyboard's copy, takes the same selection
+key ins ctrl
+expectclip "1\tfirst\nsecond"
+# a cell click returns to cell mode: the value under the pointer, raw
+clickid results 200 40
+frames 3
+expect selRow 0
+expect selCol 2
+key c ctrl
+expectclip "first\nsecond"
+key ins ctrl
+expectclip "first\nsecond"
+shot 219-grid-cell-key-copied

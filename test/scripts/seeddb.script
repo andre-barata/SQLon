@@ -1,0 +1,38 @@
+# seeddb.script - the sample database the session reads, made by the binary itself.
+#
+# The program carries no canned catalog of its own: a database is a file
+# the person pointed at, and a test that needs one makes it the way the app makes
+# one - open a file, run SQL against it. This script runs once per session, before
+# any other script, with the file named on the command line (--db files/seed.db),
+# and leaves two tables in it: Person and Address, the sample rows the argument
+# run and the scripts that read them were always written against.
+#
+# The rows are held by a file like any
+# other database. What proves the seed is not the row count alone: the last line
+# reads the file off the disk and asks for a name that is only in it if the
+# INSERTs were written - the same authority the rest of the session uses for a
+# database change.
+
+titlebar 0
+size 1280 800
+frames 4
+
+text "CREATE TABLE Person (BusinessEntityID int, FirstName nvarchar(50), LastName nvarchar(50), EmailPromotion int, ModifiedDate datetime);\nINSERT INTO Person VALUES (1, 'Catherine', 'Abel', 0, '2007-04-01 00:00:00.000');\nINSERT INTO Person VALUES (2, 'Kim', 'Abercrombie', 1, '2007-04-01 00:00:00.000');\nINSERT INTO Person VALUES (3, 'Humberto', 'Achong', 0, '2011-05-31 00:00:00.000');\nINSERT INTO Person VALUES (4, 'Sham', 'Ahamed', 1, '2013-02-08 00:00:00.000');\nINSERT INTO Person VALUES (5, 'Gururangan', 'Alapati', 1, '2014-02-10 00:00:00.000');\nINSERT INTO Person VALUES (6, 'Lucy', 'Albrecht', 0, '2007-04-01 00:00:00.000');\nINSERT INTO Person VALUES (7, 'Marcel', 'Alencar', 1, '2014-06-15 00:00:00.000');\nINSERT INTO Person VALUES (8, 'Joseph', 'Alles', 0, '2007-04-01 00:00:00.000');\nINSERT INTO Person VALUES (9, 'Stuart', 'Alcorn', 1, '2007-04-01 00:00:00.000');\nINSERT INTO Person VALUES (10, 'Yuhui', 'Allport', 0, '2007-04-01 00:00:00.000');\nCREATE TABLE Address (AddressID int, AddressLine1 nvarchar(60), City nvarchar(30), StateProvinceID int, PostalCode nvarchar(15));\nINSERT INTO Address VALUES (1, '4726 - 11th Ave. N.E.', 'Redmond', 1, '98052');\nINSERT INTO Address VALUES (2, '9692 Pino Ln', 'Renne Iron', 58, '90523');\nINSERT INTO Address VALUES (3, 'Huehue Road', 'Oxnard', 58, '90523');\nINSERT INTO Address VALUES (4, '71220 Saint John Lk', 'Kenmore', 58, '90523');\nINSERT INTO Address VALUES (5, 'Belmont Drive', 'Portage', 84, '90523');"
+action EXECUTE
+frames 8
+
+# the two tables read back out of the file connection, in order
+text "SELECT * FROM Person;"
+action EXECUTE
+frames 6
+expect rows 10
+text "SELECT * FROM Address;"
+action EXECUTE
+frames 6
+expect rows 5
+
+# and the bytes: a name that is in the file only because the INSERTs were written
+# into it, not because a tab said so
+expectdisk files/seed.db Abercrombie
+expectdisk files/seed.db Portage
+dump

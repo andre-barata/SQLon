@@ -1,0 +1,68 @@
+# SQLon - the Connect button belongs to the button, not to the list under it.
+#
+# The form's list is drawn above the form's own buttons, so a press aimed at
+# Connect lands inside the list's rows; answering it with a row pick would swap
+# the database the form held for whichever row sat under the pointer and the
+# button never fire. This script drives exactly that pointer path: pick the
+# database, open the list once more the way a person double-checks, then press
+# Connect with the pointer - and the connection must land where the form said.
+#
+# The database the form names comes from the tier's server list (SQLODB), so the
+# same file runs against 2000, 2012 and 2025 without a copy per server.
+# Credentials are substituted by the tier from SQLO_SQL_SERVERS and never live
+# in this file.
+titlebar 0
+size 1000 700
+frames 3
+
+# ------------------------------------------------------------------ the form ---
+action CONNECT
+frames 3
+mclick auth 0
+frames 2
+mclick field 1
+type "SQLOSERVER"
+mclick field 3
+type "SQLOUSER"
+mclick field 4
+type "SQLOPASS"
+
+# ------------------------------------------------- the list, and the pick -----
+clickdb arrow
+frames 600
+expectcombo modal open=1
+type "SQLODB"
+frames 2
+clickdb 0
+frames 2
+expectcombo modal text=SQLODB open=0
+
+# ------------------------------------- the list again, and the pointer press ---
+# A person looks at the list once more after picking: the arrow re-opens it
+# (the list is there, so no second ask). The Connect button sits under the open
+# list; the press at it belongs to the button.
+clickdb arrow
+frames 2
+expectcombo modal open=1
+clickid conn.btn.0
+frames 60
+stat nlive
+expect nlive 1
+expecttreedb SQLODB
+expectcombo tool text=SQLODB
+# The server's own word for where the session is: db_name().
+text "select db_name();"
+frames 2
+action EXECUTE
+frames 40
+expect sets 1
+expectcell 0 1 SQLODB
+
+# ----------------------------------------------------------------- the ask -----
+text "select * from SQLODB;"
+frames 2
+action EXECUTE
+frames 40
+expect sets 1
+shot 432-dbbtn-pointer-connect
+stat nlive

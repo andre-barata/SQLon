@@ -1,0 +1,154 @@
+# The SQLite half of the Connect form asks which of the two things a file name
+# is: one to be created, or one already there. The "New File / Open Existing"
+# pair above the file's box answers that question, and it decides which dialog
+# Browse asks for - a save for a file to be created, an open for one that is
+# there - while Connect itself opens SQLite's normal way: creates a name that
+# is not there, opens one that is. Everything below goes through the input
+# layer - the cells and the button are pressed, the box is typed into, Enter
+# and Esc are pressed - and the authority is the file on disk and the state the
+# form keeps, never a label.
+#
+# The picker itself is a system dialog no screenshot can show, so the headless
+# build's stand-in for it (the sqlo_path_pick hook) answers it: `pickanswer`
+# is the name the scripted dialog gives back, and `expectpick` reads the
+# question the app put to it - save or open, database filter or query filter.
+
+titlebar 0
+size 1280 800
+frames 2
+
+mkdir conndb
+
+# --------------------------------------------- the form, and its file half --
+action CONNECT
+frames 3
+expect modal 3
+mclick type 1
+frames 3
+expect modaltype 1
+
+# the selector is on screen in the file half, and it opens on Open Existing:
+# the box below it is seeded with a name that is already there (the
+# connection's file), and the least surprising answer for a name that is there
+# is to open it
+expect fmodeOn 1
+expect fmode 1
+shot 420-the-file-half-asks-which-file
+
+# the selector belongs to the file half alone: the server half has no file to
+# point at, and a control for a question the form is not asking is not drawn
+mclick type 0
+frames 2
+expect fmodeOn 0
+mclick type 1
+frames 2
+expect fmodeOn 1
+# and the choice does not travel with the toggle: the form is still the same
+# opening of the dialog, so the half chosen stays chosen
+expect fmode 1
+
+# the choice stays for the life of the dialog - a press on a cell is a decision
+# about the form, not about a field - New File first, then back, the way a
+# person changes their mind
+mclick fmode 0
+frames 2
+expect fmode 0
+shot 421-new-file-is-the-first-answer
+mclick fmode 1
+frames 2
+expect fmode 1
+
+# --------------------------------------------- Open Existing asks for an open --
+# Browse asks the shell for a file that is there, and the name the shell
+# answers is the name that lands in the box
+pickanswer conndb/open-answered.db
+mclick browse
+frames 2
+expectpick db
+expectfile conndb/open-answered.db
+
+# --------------------------------------------- New File asks for a save -------
+mclick fmode 0
+frames 2
+expect fmode 0
+pickanswer conndb/save-answered.db
+mclick browse
+frames 2
+expectpick dbsave
+expectfile conndb/save-answered.db
+
+# and the choice resets on the next opening of the form: a form that reopened
+# with New File marked would offer to create a name the box is already holding
+key esc
+frames 2
+expect modal 0
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+expect fmode 1
+
+# --------------------------------------------- Connect creates what is missing --
+# New File on a name that is not there: the connect makes it, and the bytes a
+# table leaves in it are on the disk with no save step anywhere in between
+mclick fmode 0
+frames 2
+mclick field 0
+frames 2
+key a ctrl
+type "conndb/fm-brand-new.db"
+frames 2
+key enter
+frames 6
+expect modal 0
+expectroot SQLite (fm-brand-new.db)
+text "CREATE TABLE proof (note NVARCHAR(40));\nINSERT INTO proof VALUES ('created-by-the-form');"
+action EXECUTE
+frames 6
+expectdisk conndb/fm-brand-new.db created-by-the-form
+
+# --------------------------------------------- Connect opens what is there ----
+# A file seeded out of band - made, written to, and disconnected - opens
+# through the form's Open Existing half: the query below reads the table the
+# seed left in it, which a freshly created file would not have
+connect sqlite conndb/fm-seed.db
+frames 3
+# The tab in front keeps the connection the form made - a tab has one
+# connection for its life - so the seed writes through the window this row
+# offers: the menu's New Query opens one bound to fm-seed and makes it
+# current, and the batch runs against the file the seed is for
+rtreeclick SQLite (fm-seed.db)
+frames 2
+ctxclick 0
+frames 2
+expect tabconn 1
+text "CREATE TABLE proof (note NVARCHAR(40));\nINSERT INTO proof VALUES ('seeded-out-of-band');"
+action EXECUTE
+frames 6
+expectdisk conndb/fm-seed.db seeded-out-of-band
+# The disconnect takes the connection in front - the seed's - and the one the
+# form made stays open, with its tab: one of them, not all of them
+action DISCONNECT
+frames 3
+expect nlive 1
+
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+expect fmode 1
+mclick field 0
+frames 2
+key a ctrl
+type "conndb/fm-seed.db"
+frames 2
+key enter
+frames 6
+expect modal 0
+expectroot SQLite (fm-seed.db)
+text "SELECT note FROM proof;"
+action EXECUTE
+frames 6
+expect rows 1
+expectcell 0 1 seeded-out-of-band
+shot 424-the-existing-file-opened

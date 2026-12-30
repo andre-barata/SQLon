@@ -1,0 +1,1089 @@
+# SQLon - full session: exercises the explorer, the editor, the results
+# grid, the messages panel, menus, the find bar and window resizing.
+# Every "shot" writes the PNG plus a pixel hash under the run's --out folder
+# (shots/<name>.png in the triple directory the battery runs in).
+titlebar 0
+size 1280 800
+connect sqlite files/seed.db
+frames 6
+dump
+# The node pool. This program builds its node tree once, at startup - nothing adds
+# a node afterwards - so the pool's headroom is a fact about the build rather than
+# about the session, and it is pinned here because the failure mode is silent:
+# ui_vm_add answers -1 when it has no room, its caller hands that -1 to its own
+# children, and what vanishes is a subtree no screenshot mentions. Measured on this
+# build: 216 of 512 nodes, and the widest node carries 32 of its 64 child slots -
+# the result-tab row, which is one node per answer it can name. A feature that
+# spends a hundred of them should have to change a line like this one. This count
+# moved by three when hot exit took the Save row out of the File menu, and by two
+# when the File menu gained Close All: a menu row is the row and its label, three
+# nodes when it carries a shortcut and two when it does not - the icon rides the
+# label, not a node of its own - and the menu is the one place a feature can spend
+# nodes without a screenshot mentioning it. The close question gained its fourth
+# button, Don't save any, and the count follows: one more button node, the only
+# change the dialog made to the pool. It fell by five when the connect form's
+# segmented controls became one node each: nine cells across four controls are
+# one track node per control now, the segment widget (libs/ui/ui_seg.h) drawing
+# what the nine cells drew. The Options dialog added three more of the same kind,
+# built hidden and placed only while its dialog is open; the toolbar's new button
+# brought its separator with it; and the Edit menu's new row is a menu item like
+# any other - hence 221, not 212.
+expect nodesDropped 0
+expect nodesUsed 221
+expect kidsMax 32
+# The tree names the file the connection is on, the way dat_conn_title says it.
+expectroot SQLite (seed.db)
+shot 01-startup
+
+# File menu
+move 20 10
+press
+release
+frames 6
+layout
+shot 02-menu-file
+key esc
+frames 4
+
+# type a query and run it
+move 600 140
+press
+release
+text "SELECT * FROM Person;"
+action EXECUTE
+frames 6
+grid
+shot 03-results
+
+# sort by a column header, then select a cell
+move 500 585
+press
+release
+frames 4
+shot 04-sorted
+move 340 620
+press
+release
+frames 3
+shot 05-cell
+
+# scroll the grid with the mouse wheel: down, then sideways (header, body and
+# the gutter must stay in sync)
+move 700 650
+wheel -2 0
+frames 4
+dump
+shot 06-gridscroll
+wheel 0 -3
+frames 4
+dump
+shotq 06d-gridscrollx
+
+# and the wheel past the end of the columns is clamped, as the drag and the sort
+# are: these columns fit the pane, so the scroll stays at zero and the grid keeps
+# its gutter and first column in view instead of sliding them out of the viewport
+# with the bar off and no way back
+wheel 0 -30
+frames 4
+expect gsx 0
+dump
+shotq 06e-gridwheelx-clamped
+
+# the same pane at a window width where the Person columns do not fit: the one
+# place in the UI where content is legitimately wider than its box, so the
+# clip stack is the only thing keeping the scrolled columns inside the pane.
+# The D3D11 build set a y-mirrored scissor rect once (GL's bottom-origin flip
+# applied on top-origin input) and drew the grid outside its box; this scrolls
+# to the end of the columns, fails on any bright pixel in the band beside the
+# pane, and records the frame. The size, the scroll and the pointer go back to
+# exactly what the next shots expect, so nothing after this block moves.
+size 720 800
+frames 4
+move 500 600
+wheel 0 -10
+frames 4
+expect gsx 307
+expectgridclip
+shot 06f-gridclip-x
+wheel 0 10
+frames 4
+expect gsx 0
+size 1280 800
+frames 4
+move 700 650
+frames 2
+wheel 2 3
+frames 2
+# 31 more settled frames: this block spends 19 frames the shots after it do
+# not have, and the caret blinks on the clock phase - a 50-frame period, so 19
+# extra frames would flip the blink in every later shot that shows a caret.
+# 50 is a whole period: the phase the later shots were recorded at, unchanged.
+frames 31
+
+# messages pane
+action SHOW_MSGS
+frames 5
+msg
+shot 06-messages
+action SHOW_RESULTS
+frames 3
+
+# open the Query menu and click its "Execute" item: exercises menu placement,
+# the icon column and the item hit routing
+move 420 10
+press
+release
+frames 5
+layout
+shotq 06b-menu-query
+move 400 37
+press
+release
+frames 5
+msg
+shotq 06c-after-menu-click
+
+# explorer: select the root and step down to Tables with the keyboard. The
+# connection arrives with its Tables node already open - a connection that
+# worked leaves the explorer showing the table list - so one step lands on it:
+# a right on an open node walks the selection, it does not toggle the tree.
+move 120 70
+press
+release
+frames 3
+key right
+frames 6
+tree
+shot 07-tree
+
+# drill into a table: its columns are loaded from the catalog on demand
+key down
+key down
+frames 2
+key right
+frames 4
+key right
+frames 2
+key right
+frames 8
+tree
+shot 08-columns
+
+# A column's note - its type - is measured before the name, and the name takes what
+# is left. These are the rows that
+# have a note, so the rule is asserted here rather than left to a screenshot.
+#
+# The pane is dragged 30 px narrower first, because at its default width the name and
+# the note both fit either way and the assertion would prove nothing. Narrower, they
+# no longer both fit, and which of the two gives way is the whole question: BusinessEntityID
+# is the longest name at the deepest indent, row 5, so 2 + 5*22 + 11 = 123 in the
+# pane's own coordinates.
+move 280 400
+press
+move 250 400
+release
+frames 4
+clickid explorer 110 123
+frames 3
+# the row really does have a note to lose, or the assertion below is vacuous
+expectname detail 5 INT, null
+expect noteDrawn 1
+move 250 400
+press
+move 280 400
+release
+frames 4
+
+# Double-click toggles a tree node. The app builds the gesture out of its own
+# press and release events, so this shot is the one that breaks when release
+# events are dropped. The explorer's rows start at y=58 with a 22 px pitch, so
+# row 10 ("Keys") is centred at 58 + 2 + 10*22 + 11 = 291. Thirty frames sit
+# between the two gestures so the earlier click is outside the 450 ms
+# double-click window - otherwise its release counts as the first half.
+move 80 291
+frames 30
+dbl
+frames 6
+tree
+shot 09-dblclick
+frames 30
+dbl
+frames 4
+tree
+
+# drag the splitter between the explorer and the editor
+move 280 400
+press
+move 420 400
+release
+frames 4
+dump
+shot 10-splitter
+move 420 400
+press
+move 280 400
+release
+frames 3
+
+# find bar
+action FIND
+text "Person"
+key enter
+frames 4
+shot 11-find
+
+# editor commands: Ctrl+K comments the line, the clipboard round-trips a copy
+action NEW_QUERY
+frames 2
+move 600 140
+press
+release
+text "SELECT * FROM Person;"
+key a ctrl
+frames 2
+shot 12-select
+key c ctrl
+frames 2
+key k ctrl
+frames 4
+dump
+shot 13-comment
+key k ctrl
+frames 2
+key a ctrl
+frames 1
+key delete
+frames 2
+key v ctrl
+frames 4
+dump
+shot 14-paste
+
+# undo and redo through the real editor widget: typing and deleting both have to
+# be reversible and the caret has to come back with the text
+move 600 300
+press
+release
+text ""
+frames 2
+char 'S'
+char 'E'
+char 'L'
+char 'E'
+char 'C'
+char 'T'
+key space
+char 'x'
+frames 2
+dump
+key z ctrl
+frames 3
+key z ctrl
+frames 3
+dump
+shot 15-undo
+key y ctrl
+frames 3
+key y ctrl
+frames 3
+dump
+shot 16-redo
+
+# folding: BEGIN...END regions, toggled from the caret (Ctrl+M), collapsed from
+# the menu command (Ctrl+Shift+M) and reopened from the gutter marker. BEGIN TRAN
+# is a transaction rather than a block, so it must not become a region.
+text "SELECT * FROM Person;\nBEGIN\n    SELECT 1;\n    SELECT 2;\nEND\nBEGIN\n    BEGIN\n        SELECT 3;\n    END\nEND\n"
+frames 3
+shot 17-lines
+key home ctrl
+key down
+key m ctrl
+frames 4
+dump
+shot 18-folded
+key m ctrl shift
+frames 4
+shot 19-collapsed
+# the outer block's marker: with everything collapsed it sits on the third row
+move 296 140
+press
+release
+frames 4
+shot 20-openone
+key m ctrl shift
+frames 2
+key esc
+frames 2
+
+# find on a clean tab: type the term a key at a time, Enter to jump to the first
+# match and F3 to walk the rest
+action NEW_QUERY
+frames 2
+move 600 140
+press
+release
+frames 2
+text "SELECT FirstName, LastName FROM Person WHERE LastName IS NOT NULL;"
+frames 2
+action FIND
+frames 2
+char 'N'
+char 'a'
+char 'm'
+char 'e'
+frames 3
+shot 21a-find-term
+key enter
+frames 3
+key f3
+frames 3
+shot 21-findnext
+key esc
+frames 3
+
+# hover for longer than the tooltip delay and the button explains itself
+move 53 41
+frames 40
+shot 21b-tooltip
+move 640 400
+frames 4
+
+
+# a second tab, then a smaller window
+action NEW_QUERY
+frames 3
+tabs
+size 980 620
+frames 8
+shot 22-small
+
+# a short window leaves the explorer with more rows than the panel: scroll it
+size 980 420
+frames 6
+move 120 220
+wheel -4 0
+frames 4
+dump
+shot 23-treescroll
+wheel 4 0
+frames 2
+
+# in-app window chrome (the headless harness draws its own title bar)
+titlebar 1
+size 1100 720
+frames 8
+shot 24-chrome
+
+# a failed connection must fail cleanly and leave the app usable. With
+# SQLO_TDS=1 this drives the FreeTDS error handlers; without it the
+# unknown-backend path. Either way the pixels are the same.
+connect tsql no-such-host master sa secret
+frames 3
+dump
+shot 25-badconnect
+connect sqlite files/seed.db
+frames 4
+
+# --- mouse selection in the editor -----------------------------------------
+# A press puts the caret where the button went down and the drag extends the
+# selection from there, so the dump has to show anchorByte/caretByte apart and
+# selLen > 0 after the release. The dump also carries the cursor the UI asked
+# the host for: 0 arrow, 1 I-beam, 2 resize left/right, 3 resize up/down.
+# Back to the plain geometry first, so the coordinates below are the usual ones.
+titlebar 0
+size 1280 800
+frames 2
+move 600 140
+press
+release
+text "SELECT * FROM Person;"
+frames 3
+move 340 104
+frames 3
+dump
+press
+frames 1
+move 430 104
+frames 2
+dump
+release
+frames 3
+dump
+shot 26-dragselect
+
+# the splitter wants the left/right resize cursor, and it keeps it while a drag
+# is under way even after the pointer runs past it
+move 282 300
+frames 3
+dump
+shot 27-cursor-splitter
+
+# --- context menus ---------------------------------------------------------
+# The item list is built at open time from whatever the right click landed on,
+# so these shots cover target detection, the measured shortcut column and the
+# window-edge clamp in one go. A right click replaces any menu bar dropdown,
+# and one Escape closes the popup.
+action EXECUTE
+frames 6
+# the explorer shows Tables already open after the reconnect - the connection
+# arrives with its table list showing, the way every connect leaves it; the row
+# below the fold is Person, where the right click below lands
+frames 4
+tree
+move 120 137
+rpress
+frames 4
+shot 28-ctx-tree
+# the table's menu opens each statement as a row that carries its two doors:
+# the pointer on "Script Select..." opens the child panel to the right of the
+# parent - the same frost the parent wears, level with the row that opened it
+move 160 155
+frames 4
+shot 28b-ctx-submenu
+# To New Tab: the SELECT script lands in a query window of its own, the way
+# every scripted statement has always landed - same generator, new door
+ctxsub 0 0
+frames 6
+tabs
+dump
+shot 29-script-select
+action EXECUTE
+frames 8
+grid
+shot 30-select-results
+# A column header: sort ascending / descending, copy the column name. These
+# coordinates are relative to the splitter position the earlier steps left
+# behind, which is why they are not the same as in a fresh window.
+move 360 627
+rpress
+ctx
+frames 4
+shot 31-ctx-header
+move 380 670
+click
+frames 6
+grid
+shot 32-sorted-desc
+# a data cell
+move 360 673
+rpress
+frames 4
+shot 33-ctx-cell
+key esc
+frames 3
+# a tab
+move 200 73
+rpress
+frames 4
+shot 34-ctx-tab
+key esc
+frames 3
+# the editor, then dismissed
+move 600 300
+rpress
+frames 4
+shot 35-ctx-editor
+key esc
+frames 4
+shot 36-ctx-closed
+
+# Completion. Typing a word offers catalog names, and a qualifier offers that
+# table's columns: the alias in the FROM is written *after* the caret here, so
+# "p." meaning Person is the alias table in dat_sql.h doing the work. The two
+# commit keys belong to the popup: Tab and Enter both accept the selected row
+# (shot 40), and a press on a row does the same - intelli.script walks the
+# press, and the newline Enter is once the list is shut.
+action NEW_QUERY
+frames 3
+move 600 130
+click
+frames 2
+type "SELECT Bu"
+frames 4
+shot 37-intelli-open
+type " FROM Person AS p WHERE p."
+frames 4
+shot 38-intelli-qualifier
+# move the pointer off the popup first: a hovered row *is* the selected row,
+# so a pointer parked over the list would keep snapping the selection back
+move 1100 620
+key down
+key down
+frames 3
+shot 39-intelli-moved
+key enter
+frames 3
+shot 40-intelli-enter
+type " FROM Address AS a WHERE a.Ad"
+frames 4
+shot 41-intelli-filter
+key tab
+frames 3
+shot 42-intelli-accepted
+
+# ---- what the second click on a menu title does -------------------------
+# The first press opens, the same title pressed again closes. Closing on press
+# and reopening on release made the title flicker and never collapsed.
+action NEW_QUERY
+frames 3
+move 20 10
+click
+frames 4
+shot 43-menu-open
+move 20 10
+click
+frames 4
+shot 44-menu-toggled-shut
+# a menu is as wide as its longest row plus the shortcut column, and the title
+# strip is as wide as its own words
+move 66 10
+click
+frames 4
+shot 45-menu-measured
+
+# Once a menu is open the bar is being read rather than crossed, so sliding the
+# pointer from one title to the next puts the first dropdown away and brings the
+# second out. A shot proves pixels; `menuIdx` is what proves those pixels are the
+# *other* menu's, and that the pointer never had to click to change menus.
+expect menuIdx 1
+move 20 10
+frames 4
+expect menuIdx 0
+shot 45b-menu-hover-file
+move 120 10
+frames 4
+expect menuIdx 2
+shot 45c-menu-hover-query
+# A pointer that leaves the bar does not answer the menu: the dropdown would
+# vanish under the hand reaching down for a row. Only a press or Escape does.
+move 400 400
+frames 4
+expect menuIdx 2
+# Crossing a bar that is closed raises nothing, or every trip to the window's
+# close button would open a menu on the way.
+key esc
+frames 3
+move 66 10
+move 20 10
+frames 3
+expect menuIdx -1
+key esc
+frames 3
+
+# The first frame after a menu opens must already show the dropdown under its
+# title. Placement runs after the layout compute and feeds the *next* one, so
+# without the first frame placing it, a dropdown opened between frames would paint
+# at its birthplace (0,0) - over the
+# File title - for exactly one frame. This shot is that first frame: click Edit
+# (not File) and shoot with no frames in between.
+move 66 10
+click
+shot 45d-menu-first-frame
+expect menuIdx 1
+key esc
+frames 3
+expect menuIdx -1
+
+# a caret move inside a word does not ask for completion; only typing does.
+# Escape closes, three left arrows put the caret back inside the word, and the
+# popup stays shut.
+move 600 130
+click
+frames 2
+type "SELECT Pers"
+frames 3
+inl
+key esc
+frames 2
+key left
+key left
+key left
+frames 2
+inl
+shot 46-caret-no-popup
+
+# Ctrl+Ins copies and Shift+Ins pastes - the block in the editor doubles, and
+# the caret never moved
+key a ctrl
+key ins ctrl
+key end
+frames 1
+key ins shift
+frames 2
+dump
+shot 47-ins-clipboard
+
+# the editor owns a scroll bar: a thumb at the top of a 60-line script, then the
+# same view after dragging the thumb down
+action NEW_QUERY
+frames 2
+move 600 130
+click
+frames 2
+text "SELECT 1 AS n;\nSELECT 2 AS n;\nSELECT 3 AS n;\nSELECT 4 AS n;\nSELECT 5 AS n;\nSELECT 6 AS n;\nSELECT 7 AS n;\nSELECT 8 AS n;\nSELECT 9 AS n;\nSELECT 10 AS n;\nSELECT 11 AS n;\nSELECT 12 AS n;\nSELECT 13 AS n;\nSELECT 14 AS n;\nSELECT 15 AS n;\nSELECT 16 AS n;\nSELECT 17 AS n;\nSELECT 18 AS n;\nSELECT 19 AS n;\nSELECT 20 AS n;\nSELECT 21 AS n;\nSELECT 22 AS n;\nSELECT 23 AS n;\nSELECT 24 AS n;\nSELECT 25 AS n;\nSELECT 26 AS n;\nSELECT 27 AS n;\nSELECT 28 AS n;\nSELECT 29 AS n;\nSELECT 30 AS n;\nSELECT 31 AS n;\nSELECT 32 AS n;\nSELECT 33 AS n;\nSELECT 34 AS n;\nSELECT 35 AS n;\nSELECT 36 AS n;\nSELECT 37 AS n;\nSELECT 38 AS n;\nSELECT 39 AS n;\nSELECT 40 AS n;\nSELECT 41 AS n;\nSELECT 42 AS n;\nSELECT 43 AS n;\nSELECT 44 AS n;\nSELECT 45 AS n;\nSELECT 46 AS n;\nSELECT 47 AS n;\nSELECT 48 AS n;\nSELECT 49 AS n;\nSELECT 50 AS n;\nSELECT 51 AS n;\nSELECT 52 AS n;\nSELECT 53 AS n;\nSELECT 54 AS n;\nSELECT 55 AS n;\nSELECT 56 AS n;\nSELECT 57 AS n;\nSELECT 58 AS n;\nSELECT 59 AS n;\nSELECT 60 AS n;\n"
+frames 3
+shot 48-editor-bar-top
+move 1276 128
+press
+frames 1
+move 1276 300
+frames 2
+release
+frames 2
+dump
+shot 49-editor-bar-dragged
+
+# a grid column dragged wider: the drag grabs the separator line, 3 px either
+# side of it, and the data cells stay left-aligned inside their own cell
+action NEW_QUERY
+frames 2
+move 600 130
+click
+frames 2
+text "SELECT * FROM Person;"
+action EXECUTE
+frames 5
+dump
+shot 50-grid-measured
+move 339 585
+press
+frames 1
+move 400 585
+frames 2
+release
+frames 2
+dump
+shot 51-col-resized
+
+# A statement that changes the catalog reloads the explorer on its own: the new
+# table can be right-clicked, scripted and completed against without a manual
+# Refresh first. The table it makes stays in the session's own database - the
+# tree shots below are the ones that notice it, and nothing else reads the
+# catalog this session is on.
+connect sqlite files/seed.db
+frames 4
+# Tables arrives open with the connection; the double click below opens Address
+move 60 114
+dbl
+frames 3
+tree
+action NEW_QUERY
+frames 2
+move 600 130
+click
+frames 1
+text "CREATE TABLE ZzDemo (a int NOT NULL, b nvarchar(20) NULL);"
+action EXECUTE
+frames 5
+tree
+shot 52-tree-after-ddl
+# and a reload, automatic or asked for, re-opens the branches that were open:
+# it builds new objects, so what was open is remembered by path
+action REFRESH
+frames 5
+tree
+shot 53-tree-refreshed
+
+# The table this section made does not stay in the session's database: the
+# scripts after this one open the same file, and a leftover table would show
+# up in their trees. The tab in front answers for it - a new one would move
+# the tab count the rest of the script pins.
+key a ctrl
+key delete
+frames 2
+text "DROP TABLE ZzDemo;"
+action EXECUTE
+frames 4
+
+# --- the error line --------------------------------------------------------
+# An engine that says "Line 2" should not leave the reader to count lines. The
+# line is marked in the gutter, and the message in the Messages pane is a link.
+connect sqlite files/seed.db
+frames 4
+action NEW_QUERY
+frames 2
+move 600 130
+click
+frames 1
+text "SELECT 1 AS a;\nSELECT * FROM FROMM;\nSELECT 2 AS b;\n"
+action EXECUTE
+frames 4
+msg
+# the engine named line 2, so line 2 is what gets marked: 1 here is the
+# zero-based document line, and "SELECT * FROM FROMM;" is what sits on it
+expect errLine 1
+dump
+shot 54-error-line
+# the row of the Messages pane that holds the error. clickid resolves the node by name, so
+# this still points at the same row when the results pane is a different height than it was
+# when the line was written - which it is here. Row 1, not row 0:
+# the engine answers a batch statement by statement, and the constant select before the
+# failing one has its own row above.
+clickid results 114 36
+frames 3
+# 15 is the byte count of "SELECT 1 AS a;\n": the caret landed at the start of
+# the statement the engine blamed, not at the top of the document
+expect caret 15
+dump
+shot 55-error-jumped
+
+
+# --- closing a tab that holds unsaved text ---------------------------------
+# A tab with work in it does not close on the click: the question stands, and
+# its three buttons are the three decisions. Hot exit is the quit story - the
+# session backs dirty tabs up on the way out - but closing a tab is the
+# person's decision, and the copy in the unsaved folder waits for it. The dump
+# prints the tab strip's state, so the counts below are arithmetic and not
+# guesses.
+action NEW_QUERY
+frames 2
+expect tabs 12
+tabs
+# a clean tab is closed without a word
+action CLOSE_TAB
+frames 3
+expect tabs 11
+expect modal 0
+tabs
+# the same click on a tab with text in it: the question stands in the way, and
+# the tab does not move until an answer is given
+text "SELECT 42 AS Answer"
+frames 2
+expect docLen 19
+action CLOSE_TAB
+frames 4
+expect modal 1
+expect modaltab 10
+expect tabs 11
+tabs
+dump
+# "Don't Save": the tab goes, and the copy of the work goes with it - the
+# unsaved folder is where work the session still holds lives, not where work a
+# person threw away lives
+clickid conn.btn.1
+frames 4
+expect modal 0
+expect tabs 10
+expect dirty 10
+tabs
+dump
+
+# The connection dialog. Everything above this ran against the sample file the
+# session started on; the dialog is where a server gets named, and where the
+# file in front can be replaced. The document is emptied
+# first so that "the keystrokes stayed in the dialog" is a claim with a number
+# attached to it: docLen must still be zero after typing a whole path.
+text ""
+frames 2
+action CONNECT
+frames 3
+expect modal 3
+expect docLen 0
+# The form opens on SQL Server. The file connection the session is on does not get
+# to decide which half of the control the dialog opens on - the half that offers a
+# server does. The file half would decide, because reopening the dialog on the
+# other half while sitting on a file hides the box for the database you are in.
+expect modaltype 0
+expect modalfoc 1
+# Which boxes exist is a state, not a picture: address, port, database. The file
+# connection has no user name, so Windows auth is showing and there is no user box
+# and no password box. The count alone would not answer this - a form missing the
+# port box and a form missing the user box both show three boxes - so the boxes
+# themselves are named, one bit each: F_SERVER|F_PORT|F_DB.
+expect modalvis 38
+expect portlen 0
+# The level asked for. Not the level negotiated, which is a different number and
+# belongs to the connection: the dialog cannot know it before the attempt.
+expect modalenc 1
+shot 59-connect-form
+# The three cells name the levels with the words FreeTDS is handed, so there is no
+# third vocabulary for the label and the wire to drift apart.
+mclick enc 2
+frames 2
+expect modalenc 2
+mclick enc 0
+frames 2
+expect modalenc 0
+mclick enc 1
+frames 2
+expect modalenc 1
+shot 60-connect-enc
+# A port that is not a number is refused, the box keeps what was typed, and the
+# focus goes to the box that was wrong. Passing "143a" through to the library would
+# be a connection to an end of the wire nobody typed.
+mclick field 2
+frames 2
+type "143a"
+expect portlen 4
+action CONNECT_OK
+frames 3
+expect modal 3
+expect modalerr 1
+expect portlen 4
+shot 61-connect-badport
+key a ctrl
+key backspace
+frames 2
+expect portlen 0
+# Enter with nothing in the address box is refused rather than dialling "localhost"
+# behind the form - and it is refused by the form, on the way to the engine, so this
+# is the same state in every build. What a refused *dial* would add is a sentence
+# naming the driver, and one build has none: the plain build says SQL Server support
+# is not compiled in and the TDS build says the server could not be reached. That pair
+# cannot share one baseline, and a message panel behind a translucent scrim is in every
+# screenshot after it. Whether a port with nothing on it is refused at our layer is
+# asserted where a server exists - test/sqlserver, suite F.
+key enter
+frames 2
+expect modal 3
+expect modalerr 1
+shot 63-connect-required
+# Enter with nothing in the address box is refused, and the answer says what is
+# missing rather than dialling "localhost" behind the form.
+# "SQL Server auth" grows two boxes, because whether there is a user to name decides
+# whether there is a box for it. The click names the cell, not a pixel: the panel got
+# taller each time the form grew.
+mclick auth 0
+frames 2
+expect modalauth 0
+expect modalvis 62
+shot 64-connect-auth
+# The other half of the form. SQLite keeps one box, and the box holds the connection
+# the tab in front is on - here the sample file, `files/seed.db` - because that is
+# what the form is being asked about.
+mclick type 1
+frames 2
+expect modaltype 1
+expect modalfoc 0
+expect modalvis 1
+expect fieldlen 13
+# Ctrl+A is what a person does with a prefill they mean to replace, and typing
+# belongs to the box, not to the editor behind the scrim. docLen is the proof: a
+# keystroke that leaked through would show up in the document.
+key a ctrl
+type "/nonexistent/dir/sqlon.db"
+expect fieldlen 25
+expect docLen 0
+action CONNECT_OK
+frames 3
+expect modal 3
+expect modalerr 1
+shot 65-connect-badpath
+# Ctrl+A then typing over it: a box you cannot empty in one keystroke is a box you
+# empty by holding Backspace down.
+key a ctrl
+frames 2
+shot 66-connect-selected
+type "files/seed.db"
+expect fieldlen 13
+# the file the session is already on, so this closes the dialog and puts the
+# session back: the explorer is rebuilt from the connection, not left showing the
+# tables of the one that failed.
+action CONNECT_OK
+frames 3
+expect modal 0
+expect modalerr 0
+dump
+tree
+shot 67-connect-done
+
+# ---------------------------------------------------------------- bars, edges,
+# and letting go of Shift: the fixes the first review of the real console turned
+# up, each tested at the place it was wrong.
+
+# A window small enough that the result set runs off both edges needs a bar on
+# each axis, and both are built from the same body rectangle the grid paints.
+size 760 560
+titlebar 0
+connect sqlite files/seed.db
+frames 3
+text "SELECT * FROM Person;"
+action EXECUTE
+frames 5
+expect gridBar 1
+expect gridHBar 1
+# ... and neither of them is sitting on a row of data: a translucent track over
+# the bottom line of a grid reads as a rendering fault rather than as a control.
+expect rowBarOverlap 0
+dump
+shot 66-grid-bars
+
+# The thumb follows the pointer: grabbed at its middle, slid along, and the grid's
+# own scroll offset says where it ended up.
+bargrab gridHBar
+barhold gridHBar 60
+release
+frames 3
+expect gsx 92
+dump
+shot 67-grid-hdrag
+bargrab gridBar
+barhold gridBar 60
+release
+frames 3
+# The drag runs past the end of the track, so the grid stops at the last row that
+# fits. Which offset that is follows from the height of the pane - it moved by 18 px
+# when the grid took back the room a deleted status strip had been reserved for - so
+# what is pinned here is the stop, not the number.
+expect gsatmax 1
+# at the end of the scroll, still nothing of a row under the bar: the band the bar
+# lives in came off the rows, so the last row is one of the rows the pane shows whole
+expect rowBarOverlap 0
+dump
+shot 68-grid-vdrag
+
+# A bar is a handle. Over its thumb the pointer is an arrow, even inside the grid
+# where a column edge would otherwise ask to be dragged, and even inside the
+# editor where its own thumb lies on top of the text area.
+bargrab gridBar
+frames 1
+expect cursor 0
+shot 69-cursor-thumb
+release
+bargrab edBar
+frames 1
+expect cursor 0
+release
+moveid editor 300 60
+frames 1
+expect cursor 1
+
+# A line wider than the editor has somewhere to go, and the tail of it is drawn
+# for real instead of stopping short of the right edge by the scroll offset.
+size 820 520
+text "SELECT BusinessEntityID, FirstName, LastName, EmailPromotion, ModifiedDate, AnotherWideColumn, YetAnotherColumnHere, TheLastOne FROM Person WHERE BusinessEntityID > 0 ORDER BY LastName;"
+frames 3
+expect edHBar 1
+# and the bar is not sitting on the text. Its track is translucent, and laid over the
+# bottom line of the editor it dimmed the last line of the script with the thumb sliding
+# through someone's sentence - the same defect the grid's row bar had, in the other pane.
+# The number is read from the band the painter recorded and the band the bar recorded for
+# itself, so neither one agrees with the layout formula by construction.
+expect edBarOverlap 0
+dump
+shot 70-editor-hbar
+bargrab edHBar
+barhold edHBar 100
+release
+frames 2
+expect scrollX 331
+# scrolled to somewhere in the middle of the line, the band is still the bar's own
+expect edBarOverlap 0
+dump
+shot 71-editor-hdrag
+
+# The row-number gutter is not a column. Its right edge is where the first data
+# column begins, so putting the pointer there and dragging must not widen the
+# gutter: a handle exactly where the user meant to click a cell is worse than no
+# handle. The numbers are relative to the results node, but the x offset is the
+# edge itself - that is the coordinate under test.
+dump
+moveid results 55 80
+press
+moveid results 104 80
+frames 2
+dump
+expect gutterCol 56
+shot 72-gutter-edge
+release
+
+# Shift+arrow makes a selection. Letting go of Shift is not part of it: a plain
+# click afterwards starts a new selection rather than extending from the anchor
+# the keyboard left behind.
+size 1280 800
+text "SELECT * FROM Person WHERE x = 1;"
+move 400 120
+press
+release
+key home
+frames 2
+key right shift
+key right shift
+key right shift
+expect caret 3
+expect selLen 3
+shot 73-shift-selection
+key shift
+frames 1
+expect selLen 3
+move 520 120
+press
+frames 1
+expect selLen 0
+expect anchor 19
+shot 74-shift-collapse
+release
+key right shift
+key right shift
+expect selLen 2
+expect anchor 19
+frames 2
+
+# The caret in the query stays lit while the hand is on it and blinks only while
+# the hand waits. Every text box was tested for that; the document's caret was not,
+# and the reason was in the source: the helper that sets its hold never had a
+# caller, so the caret in the editor blinked out mid-typing from the day the hold
+# was written. Frame counts are measured, not derived - a `shot` advances a frame
+# too, and the half-period falls almost exactly on 25 of them.
+# The clock is named rather than counted. The blink is fmod(nowMs, period), a phase on
+# the clock and not a count of frames, so every `frames` and every `shot` above this
+# point moved the phase these lines read - which is how "25 frames is about a half
+# period" came to be a measured constant that an edit three hundred lines earlier could
+# break. The period is 833.33 ms (1.2 Hz) and the hold after a caret move is 600 ms, so
+# starting at 499400 makes the hold expire at 500000 ms, exactly 600 periods: from there
+# every frame below is arithmetic. A frame is 16.666 ms, and 50 of them is 833.30 ms -
+# just under one period - which is why 25 lands past the half and 50 does not return.
+clock 499400
+key right
+frames 36
+expect edCaretOn 1          # 599.98 ms of the 600 ms hold: still solid
+frames 1
+expect edCaretOn 1          # one frame past the hold, 16.6 ms into a period
+frames 25
+expect edCaretOn 0          # 433 ms into the period: past the half, the caret is out
+shot 76-caret-away
+frames 25
+expect edCaretOn 1          # 16.6 ms into the next period: back
+shot 77-caret-back
+frames 25
+expect edCaretOn 0          # and out again - the same phase, a different period
+
+# The file tabs answer the wheel over them, clip between the arrows, and the
+# arrows stay the top layer of the strip: ten tabs at this width overflow the row,
+# the wheel moves it, and a tab that runs out of room is cut at the arrow instead
+# of being drawn over it. The row of result tabs is the same helper over the same
+# band; its shots live in strip.script, which answers with more than one table
+move 600 140
+press
+release
+action NEW_QUERY
+action NEW_QUERY
+action NEW_QUERY
+action NEW_QUERY
+action NEW_QUERY
+action NEW_QUERY
+action NEW_QUERY
+action NEW_QUERY
+action NEW_QUERY
+action NEW_QUERY
+frames 6
+expect tabOver 1
+layout
+shot 78-tabstrip-row
+move 700 73
+wheel 6 0
+frames 4
+expect tabOff 1762
+dump
+shot 79-tabstrip-row-scrolled
+
+# Exit backs every dirty tab up and quits without asking. There is no question
+# to answer: the work is in the unsaved folder before the window closes, and
+# the next start reads it back - the restart that proves it lives in the
+# hotexit pair (hotexit1.script, hotexit2.script).
+text "SELECT 43 AS Answer"
+frames 2
+action EXIT
+frames 4
+expect modal 0
+expect quit 1

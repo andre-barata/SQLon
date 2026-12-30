@@ -1,0 +1,202 @@
+# autotab.script - the walk that holds the strip honest: only a hand makes a tab.
+#
+# The class this walk exists for: empty query tabs appearing "on connect /
+# on connection restore" - a second dialog connect that takes the typing tab's
+# slot and makes a tab beside it, a hot-exit restart that makes its opening tab
+# before the restore reads the session's tabs back, and any flow that grew the
+# strip without a press. The authority
+# is the tab count itself, re-read after every gesture, with the front tab's
+# connection and the toolbar's sentence beside it. Every connect/reconnect/
+# restore flow below ends with the count it started with; the two hands that
+# are allowed to make a tab - the New Query button and Ctrl+N - are pressed
+# and the count moves by exactly one.
+#
+# The walk fails if an auto-tab regresses: every expect tabs line names the
+# count the strip must hold, and a tab nobody asked for changes the number.
+titlebar 0
+size 1280 800
+frames 2
+
+# --------------------------------------------------------- the launch state ---
+# One window to type in, nothing connected, nothing else. A launch that brings
+# an extra window - or none - fails here.
+expect tabs 1
+expect nlive 0
+expect doclen 0
+expectname tab 0 SQLQuery1
+expect modal 0
+
+# ------------------------------------------ the first dialog connect lands ---
+# The form is filled through the input layer and answered with Enter: the same
+# door a person goes through. The connection lands on the window that is
+# already there - the count does not move.
+mkdir autotabdb
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+mclick fmode 0
+mclick field 0
+frames 2
+key a ctrl
+type "autotabdb/first.db"
+frames 2
+key enter
+frames 6
+expect modal 0
+expect nlive 1
+expect tabs 1
+expect cur 0
+expect tabconn 0
+expect curconn 0
+expectname tab 0 SQLQuery1
+expectlabel tool.connlabel Connected: SQLite (first.db)
+shot 800-the-connect-landed-on-the-window-that-was-there
+
+# -------------------------------------------------- work, and the count stays --
+text "SELECT 1 AS one;"
+frames 2
+action EXECUTE
+frames 4
+expect rows 1
+expect tabs 1
+
+# ---------------------------------------------- the two hands that make a tab --
+# The New Query button: one of the two actions allowed to open an empty window.
+# The press goes through the pointer, on the button the toolbar draws.
+clickid tool.new 8 8
+frames 3
+expect tabs 2
+expect cur 1
+expect doclen 0
+expect tabconn 0
+expectname tab 1 SQLQuery2
+# Ctrl+N: the other hand.
+key n ctrl
+frames 3
+expect tabs 3
+expect cur 2
+expect doclen 0
+expect tabconn 0
+expectname tab 2 SQLQuery3
+shot 801-the-two-hands-made-exactly-two
+
+# ---------------------------- the second dialog connect: a second connection, --
+# not a second tab. The gesture it pins: the strip holds
+# its count, the typing window keeps its connection, and the new connection
+# stands in the explorer with a tree of its own.
+action CONNECT
+frames 3
+mclick type 1
+frames 2
+mclick fmode 0
+mclick field 0
+frames 2
+key a ctrl
+type "autotabdb/second.db"
+frames 2
+key enter
+frames 6
+expect modal 0
+expect nlive 2
+expect tabs 3
+expect cur 2
+expect tabconn 0
+expect curconn 0
+expectlabel tool.connlabel Connected: SQLite (first.db)
+tree
+expect treeRows 8
+shot 802-the-second-connect-grew-no-window
+
+# ------------------------------ disconnect and the memo reconnect: the strip --
+# holds. The front window types its own query - the work the reconnect exists
+# for, and what gives the tab its memory of the connection - then loses the
+# connection through the toolbar's button, says so, and keeps its text; the
+# count does not move. Run through the input layer: the window remembers
+# first.db, reopens it under itself, and runs the query - the reconnect is not
+# a tab either.
+text "SELECT 2 AS two;"
+frames 2
+action DISCONNECT
+frames 3
+expect nlive 1
+expect tabconn -1
+# The tab lost its connection but keeps its memory of it: the label names the
+# file the tab is no longer connected to, not just that it is not connected.
+expectlabel tool.connlabel Not connected - first.db
+expect tabs 3
+key f5
+frames 4
+expectcell 0 1 2
+expect nlive 2
+# The reopened connection takes a slot of its own - the surviving connection
+# moved into the slot the closed one left - and the tab that asked for it
+# rides it, without the strip growing a window.
+expect tabconn 1
+expect curconn 1
+expect modal 0
+expect tabs 3
+
+# ------------------------------------------ the sqlite attach grows a row ----
+# The attach runs on the connection in front, the refresh rebuilds that tree,
+# and the attached database arrives as a row - not as a window.
+text "ATTACH DATABASE ':memory:' AS aux;"
+frames 2
+action EXECUTE
+frames 4
+action REFRESH
+frames 4
+expect tabs 3
+# The row's own button is a hand: an empty window, bound to the database it
+# sits on. The count moves by one, and only by one.
+treebutton aux
+frames 4
+expect tabs 4
+expect cur 3
+expect tabconn 1
+expect doclen 0
+expectname tabdb 3 aux
+
+# ------------------------------------ the strip says what each window is -----
+# Four windows, four names, none of them a stray: the three SQLQuery windows
+# are the ones the hands made, and the fourth is the database's own.
+expectname tab 0 SQLQuery1
+expectname tab 1 SQLQuery2
+expectname tab 2 SQLQuery3
+expectname tab 3 SQLQuery4
+tabs
+shot 803-the-walk-ends-with-the-windows-it-made
+
+# ------------------------- the connection's own menu: the door to its window --
+# The second connection has stood in the explorer since the second connect with
+# no window of its own - the strip never grew one for it, and that is the point.
+# Its row's button is the plug that shuts the connection; the opening is a hand
+# in the menu. Right-click the connection's row, press New Query, and a window
+# bound to THAT connection appears and is current. The count moves by one, the
+# binding is the connection asked for, and what is typed into it runs there.
+#
+# Mutation note: if the menu's New Query stops binding to the row's connection
+# and falls back to the window in front, tab 4 lands on the first connection -
+# tabconn reads the front slot instead of second.db's, the toolbar still names
+# the first connection, and the CREATE below writes first.db's file while
+# second.db's stays empty. Every one of those is a FAIL here, so the walk cannot
+# pass on a regressed binding.
+rtreeclick SQLite (second.db)
+frames 2
+expect ctxKind 1
+shot 804-the-connections-row-opens-its-menu
+ctxclick 0
+frames 4
+expect tabs 5
+expect cur 4
+expect tabconn 0
+expect curconn 0
+expect doclen 0
+expectname tab 4 SQLQuery5
+text "CREATE TABLE ctxprobe (x INTEGER);"
+frames 2
+action EXECUTE
+frames 4
+expectdisk autotabdb/second.db ctxprobe
+expect tabs 5
+shot 805-the-menu-made-a-window-that-runs-on-its-connection

@@ -1,0 +1,172 @@
+# cmbodiag.script - the combobox's dropdown reveal, frame by frame, against the
+# gate that decides whether the desktop loop keeps drawing it.
+#
+# The reported defect: the combobox's list skipped frames while it expanded,
+# while the menu-bar dropdowns, the context menus and the tree reveal were
+# smooth. The toolq/treeq/ctxq/dbcq stats below are the very ng_expand_q
+# numbers the list's clip is cut with; poollive is the desktop gate's first
+# question - ui_anim_pool_live - read off the pool the application translation
+# unit sees. Measured per frame:
+#
+#   surface     q per frame               poollive during the ramp
+#   tree        40 76 108 136 160 ...      1 1 1 1 1 ...   (smooth, seen)
+#   combobox    40 76 108 136 160 ...      0 0 0 0 0 ...   (smooth, UNSEEN)
+#
+# The ramp was never the problem - q advanced every frame and landed. What was
+# broken is the gate: ui_anim_pool[] was a file-scope `static` array in
+# libs/ui/ui_anim_pool.h, so every translation unit that included the header
+# carried its own copy. The combobox registers its window from inside the libui
+# archive (ui_combo_open -> ui_anim_reg, compiled only into ui.o); the gate
+# scans the application's copy, where the slot was never registered. The loop
+# read the list quiet mid-reveal and parked it - the dropped frames. The fix
+# makes the pool one shared symbol (extern, defined once in libs/ui/ui.c), so
+# the gate and the combobox read the same array. This script pins that: the
+# combobox's ramp must advance every frame AND the gate must read it live the
+# whole way - the claim that was false before the fix.
+#
+# No shot lines: this tier asserts motion and the gate's verdict, not pixels -
+# the settled pictures are the baseline's own, and the ramp lands before them.
+titlebar 0
+size 1280 800
+frames 2
+connect sqlite files/seed.db
+
+# ---- the tree reveal: the healthy contrast -------------------------------
+# The connection lands and opens its explorer node on the ramp: q climbs every
+# frame and the gate reads it live. This is what the combobox must also do.
+frames 1
+expect treeq 40
+expect poollive 1
+frames 1
+expect treeq 76
+expect poollive 1
+frames 1
+expect treeq 108
+expect poollive 1
+frames 1
+expect treeq 136
+expect poollive 1
+frames 1
+expect treeq 160
+expect poollive 1
+frames 1
+expect treeq 180
+expect poollive 1
+frames 20
+expect treeanim 0
+
+# ---- the toolbar combobox: the fixed surface ------------------------
+tddb seeddb
+frames 2
+expectcombo tool open=0 n=1
+clickid tool.dbcombo 20 10
+# Every frame of the ramp: q advances smoothly (ease-out-cubic over
+# NG_POPUP_EXPAND_MS), never jumps, and the gate reads it live the whole
+# way while it travels - frames 1..15 are q<256, so poollive is 1 for each.
+frames 1
+expect toolq 40
+expect poollive 1
+frames 1
+expect toolq 76
+expect poollive 1
+frames 1
+expect toolq 108
+expect poollive 1
+frames 1
+expect toolq 136
+expect poollive 1
+frames 1
+expect toolq 160
+expect poollive 1
+frames 1
+expect toolq 180
+expect poollive 1
+frames 1
+expect toolq 198
+expect poollive 1
+frames 1
+expect toolq 212
+expect poollive 1
+frames 1
+expect toolq 224
+expect poollive 1
+frames 1
+expect toolq 234
+expect poollive 1
+frames 1
+expect toolq 241
+expect poollive 1
+frames 1
+expect toolq 247
+expect poollive 1
+frames 1
+expect toolq 251
+expect poollive 1
+frames 1
+expect toolq 253
+expect poollive 1
+frames 1
+expect toolq 255
+expect poollive 1
+frames 20
+expect toolq 256
+expect toolanim 0
+expectcombo tool open=1
+
+# ---- the connect dialog's Database box: the second production box ----
+# Its ramp opens on the dbpop and the first frame drawn after it already
+# reads q=40, so the open check and the first q share that frame.
+action CONNECT
+frames 3
+dbpop master tempdb model msdb
+frames 1
+expectcombo modal open=1 n=4
+expect dbcq 40
+expect poollive 1
+frames 1
+expect dbcq 76
+expect poollive 1
+frames 1
+expect dbcq 108
+expect poollive 1
+frames 1
+expect dbcq 136
+expect poollive 1
+frames 1
+expect dbcq 160
+expect poollive 1
+frames 1
+expect dbcq 180
+expect poollive 1
+frames 20
+expect dbcanim 0
+
+# ---- the context menu: the third healthy contrast --------------------
+key esc
+key esc
+frames 2
+expect modal 0
+move 60 120
+rpress
+rrelease
+frames 1
+expect ctxKind 1
+expect ctxq 40
+expect poollive 1
+frames 1
+expect ctxq 76
+expect poollive 1
+frames 1
+expect ctxq 108
+expect poollive 1
+frames 1
+expect ctxq 136
+expect poollive 1
+frames 1
+expect ctxq 160
+expect poollive 1
+frames 1
+expect ctxq 180
+expect poollive 1
+frames 20
+expect ctxq 256

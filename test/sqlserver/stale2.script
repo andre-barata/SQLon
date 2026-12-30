@@ -1,0 +1,75 @@
+# SQLon - the Database list is the list of the server the form addresses.
+#
+# The contract on two real servers: a connection is made to the first
+# server, and the Connect form - re-addressed to the second server and its
+# Database arrow pressed - must show the second server's database list. The
+# list must always be the target server's answer, and the walk asserts the
+# servers' own markers: the list after the re-address must hold the second
+# server's marker database and not the first server's.
+#
+# The form must ask the second server, not expand
+# the first server's pooled list: `expectdblist SQLOMARKB` is the assertion -
+# the gesture it names is the arrow press on the re-addressed
+# form, below. The authority is each server's own sys.databases: the markers
+# are created on the servers by the tier before this script runs.
+#
+# Credentials and addresses come from the tier's server list (SQLO_SQL_SERVERS)
+# and are substituted into this file; they never live in it.
+titlebar 0
+size 1000 700
+frames 3
+
+# ------------------------------------------------- the first server, the form,
+# the first server's real list
+connect tsql SQLOSERVERA SQLODB SQLOUSER SQLOPASSA
+frames 60
+stat nlive
+expect nlive 1
+expecttreedb SQLODB
+
+action CONNECT
+frames 3
+expect modal 3
+mclick auth 0
+frames 2
+mclick field 1
+type "SQLOSERVERA"
+mclick field 3
+type "SQLOUSER"
+mclick field 4
+type "SQLOPASSA"
+clickdb arrow
+frames 600
+expectdblist SQLOMARKA
+expectdblist !SQLOMARKB
+
+# ------------------------------- the gesture it pins: re-address, ask again --
+# The second server's address and credentials go into the form - the boxes are
+# selected whole before typing, so the second password replaces the first -
+# and the Database arrow is pressed. The list that comes back is the second
+# server's: its marker in, the first server's marker out.
+mclick field 1
+key a ctrl
+type "SQLOSERVERB"
+mclick field 3
+key a ctrl
+type "SQLOUSER"
+mclick field 4
+key a ctrl
+type "SQLOPASSB"
+clickdb arrow
+frames 600
+expectdblist SQLOMARKB
+expectdblist !SQLOMARKA
+
+# The form connects with the list's own answer: the database box takes the
+# second server's marker, Connect lands, and the session is really inside it -
+# the explorer and the toolbar's box follow the server's word, not the label.
+type "SQLOMARKB"
+frames 2
+action CONNECT_OK
+frames 60
+stat nlive
+expect nlive 2
+expecttreedb SQLOMARKB
+expectcombo tool text=SQLOMARKB

@@ -1,0 +1,80 @@
+# The hot-exit restart, part 2: a fresh process on the folder part 1 left work
+# in. The tabs come back with their text, their names and their stars - modified
+# from the first frame, because the work in them was never written anywhere a
+# person chose - and the backups stay on disk: the restart offers the work, it
+# does not consume it. Save As writes the restored tabs out, retires their
+# backups, and the next start has nothing to offer.
+#
+# The strip holds exactly the tabs the session left: the file's work and the
+# SQL Server claim part 1 put in the folder - two tabs, in the order the
+# folder's numbers sort. The app's opening window is made after the restore
+# reads the folder back, so a restored session does not come back with an
+# empty SQLQuery1 beside the restored ones.
+expect tabs 2
+expectname tab 0 SQLQuery1
+expecttabtext 0 SELECT 42 AS hotexit;
+expect dirty 2
+expectbak 1 present
+dump
+# Let the window draw once: the restored tabs exist in the app from the first
+# frame, but the strip's geometry and the toolbar label are only laid out when a
+# frame renders - the assertions below read both, and so does the tab click.
+frames 3
+# Both tabs came back remembering a connection, and nothing is connected: the
+# server is not here to be connected to, and the file is a fresh start with no
+# connection open. The two places that name a connection both say who each tab
+# is not connected to - the front SQL Server tab's label the server's address
+# and its database box the database it remembers; the file's tab behind it the
+# file's name and an empty box, because a file is its own database.
+expect cur 1
+expectlabel tool.connlabel Not connected - win-sql-2019\SQL2019
+expectcombo tool text=LabelDb sel=0 n=1
+clickid tabs 40 8
+frames 3
+expect cur 0
+expectlabel tool.connlabel Not connected - memo.db
+expectcombo tool text= sel=-1 n=0
+# The tab in front - the file's tab, clicked back to above - was typed against a
+# SQLite file, and this is a fresh start with no connection open: Run through
+# the input layer (F5, the key a person presses) must reopen the file the tab
+# remembers - silently, a file needs no password - and run the query. The grid
+# holds the answer, the connection count says the tab opened one of its own,
+# and no form was raised on the way.
+key f5
+frames 4
+expectcell 0 1 42
+expect nlive 1
+expect tabconn 0
+expect modal 0
+expectlabel st.left 1 row
+# Save As the file's tab: the work is written out, the star is gone, the
+# backup is retired, and the tab takes the file's name. The SQL Server claim
+# behind it still holds its own star until its turn.
+action SAVE_AS
+frames 4
+type "hotexitfiles/restored.sql"
+key enter
+frames 4
+expect tabpath 25
+expectdisk hotexitfiles/restored.sql SELECT 42 AS hotexit;
+expectbak 1 absent
+expect dirty 1
+expectname tab 0 restored
+# And the SQL Server claim's turn: written out and retired too, so the folder
+# ends with nothing to offer and the star is gone from both tabs.
+clickid tabs 200 8
+frames 3
+action SAVE_AS
+frames 4
+type "hotexitfiles/labeltest.sql"
+key enter
+frames 4
+expectdisk hotexitfiles/labeltest.sql SELECT 7 AS labeltest;
+expectbak 2 absent
+expect dirty 0
+expectname tab 1 labeltest
+tabs
+action EXIT
+frames 4
+expect modal 0
+expect quit 1

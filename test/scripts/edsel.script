@@ -1,0 +1,173 @@
+# SQLon - a selection's endpoints are document bytes. Scrolling the view
+# moves where those bytes are drawn; which bytes are selected must not move with
+# it - and the highlight is the only place a scroll-relative transform can leak.
+# The partial-row highlight clamps its left edge and its width to the view
+# together: a selection whose start has scrolled off the left
+# edge of the view paints no phantom band across the whole view, and the far end
+# of the selection does not slide with the horizontal bar. Both ways a
+# selection gets made are walked here - mouse drag and shift+arrow - and after
+# every gesture the authoritative state (expect) and the pixels themselves
+# (expectselband, a frame read-back) are what the script asserts.
+
+titlebar 0
+size 1000 600
+connect sqlite files/seed.db
+frames 4
+text "L01 BIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBI tail01\nL02 CJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJ tail02\nL03 DKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDK tail03\nL04 ELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXEL tail04\nL05 FMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFM tail05\nL06 GNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGN tail06\nL07 HOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHO tail07\nL08 IPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIP tail08\nL09 JQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQ tail09\nL10 KRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKR tail10\nL11 LSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELS tail11\nL12 MTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMT tail12\nL13 NUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNU tail13\nL14 OVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOV tail14\nL15 PWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPW tail15\nL16 QXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQX tail16\nL17 RYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRY tail17\nL18 SZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZ tail18\nL19 TAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTA tail19\nL20 UBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUBIPWDKRYFMTAHOVCJQXELSZGNUB tail20"
+frames 3
+expect edHBar 1
+dump
+
+# The mouse: drag from byte 0 (line 1, col 1) to line 3, col 26.
+moveid editor 60 10
+press
+moveid editor 300 52
+release
+frames 2
+expect caretByte 209
+expect anchorByte 0
+expect selLen 209
+# The highlight sits where the document says it does: whole rows across the text
+# column, and the partial third row ending at the head column. Every covered row
+# shares one left edge - the text area's edge, x 343 - the bottom row included.
+expectselband 0 343 931
+expectselband 1 343 931
+expectselband 2 343 589
+shot edsel-mouse-sel
+
+# Drag the bar 200 px right. The selection's start is now off the left edge of
+# the view; the endpoints are document bytes and do not move. The partial row
+# clips to the view - its end lands exactly on the gutter's edge, so there is
+# nothing left to draw. A phantom band from the gutter out to x 583 would read
+# as the selection's end moving with the bar.
+bargrab edHBar
+barhold edHBar 200
+release
+frames 2
+expect scrollX 247
+expect caretByte 209
+expect anchorByte 0
+expect selLen 209
+expectselband 0 343 931
+expectselband 1 343 931
+expectselband 2 none
+shot edsel-mouse-scrolled
+
+# Drag back to the start: the same highlight, in the same place.
+bargrab edHBar
+barhold edHBar -900
+release
+frames 2
+expect scrollX 0
+expect caretByte 209
+expect anchorByte 0
+expect selLen 209
+expectselband 2 343 589
+
+# The wheel scrolls the view, not the selection. The pointer goes back over the
+# text first - the bar drag left it on the bar, and the wheel answers where the
+# pointer is.
+moveid editor 300 150
+wheel -3 0
+frames 2
+expect scrollY 108
+expect caretByte 209
+expect anchorByte 0
+expect selLen 209
+wheel +3 0
+frames 2
+expect scrollY 0
+
+# The keyboard: the same contract through shift+arrow. A click at the document's
+# start, two lines down and twenty columns right, then the same scroll under it.
+moveid editor 60 10
+press
+frames 1
+release
+frames 2
+expect caretByte 0
+expect anchorByte 0
+expect selLen 0
+key down shift
+frames 1
+key down shift
+frames 1
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+key right shift
+frames 2
+expect caretByte 204
+expect anchorByte 0
+expect selLen 204
+expectselband 0 343 931
+expectselband 1 343 931
+expectselband 2 343 541
+shot edsel-kbd-sel
+bargrab edHBar
+barhold edHBar 200
+release
+frames 2
+expect scrollX 247
+expect caretByte 204
+expect anchorByte 0
+expect selLen 204
+expectselband 2 none
+shot edsel-kbd-scrolled
+bargrab edHBar
+barhold edHBar -900
+release
+frames 2
+expect scrollX 0
+expectselband 2 343 541
+
+# The left edge is one edge per selection. A selection anchored at the document's
+# first byte covers rows 0-3; every covered row - the bottom partial row included -
+# starts its band at the text area's left edge, x 343, the same edge the
+# fully-covered rows use.
+moveid editor 60 10
+press
+moveid editor 300 70
+release
+frames 2
+expect caretByte 301
+expect anchorByte 0
+expect selLen 301
+expectselband 0 343 931
+expectselband 1 343 931
+expectselband 2 343 931
+expectselband 3 343 589
+
+# The anchor column is kept: a selection that starts inside a row starts its band
+# there, not at the text area's edge. This one begins at column 25, so the first
+# row's band starts at x 589 while the rows it covers from their first byte still
+# share the edge at 343.
+moveid editor 300 10
+press
+moveid editor 300 70
+release
+frames 2
+expect caretByte 301
+expect anchorByte 25
+expect selLen 276
+expectselband 0 589 931
+expectselband 1 343 931
+expectselband 2 343 931
+expectselband 3 343 589
+dump

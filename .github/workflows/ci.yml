@@ -1,0 +1,328 @@
+# SQLon CI - build and test on every OS x arch combination that GitHub's
+# hosted runners can actually provide. No self-hosted runners, no secrets.
+#
+# ---------------------------------------------------------------------------
+# What each matrix entry does:
+#
+#   linux-x64 / linux-arm64    `make test` (23 unit suites + shader-twin lint
+#                              + dead-code gate + glyph-digest gate), then
+#                              `make headless`, and build/linux-<arch>/headless
+#                              is uploaded as the platform artifact
+#                              (sqlon-linux-x64 / sqlon-linux-arm64).
+#   macos-arm64                `make test` + `make sqlon-mac headless-mac`.
+#                              The app binaries link on macOS now: the
+#                              __APPLE__ branches in main_desktop.c /
+#                              main_headless.c select RGFW's Cocoa/NSOpenGL
+#                              path (phase 1 of the port - no EGL, no X11;
+#                              GL loads from com.apple.opengl at run time, so
+#                              no dev packages beyond the SDK's frameworks).
+#                              macOS validates the portable core AND the
+#                              macOS link of both binaries. No binary artifact
+#                              is produced there in CI v1 - upload, runtime
+#                              smoke and the .app bundle are later phases.
+#                              macos-x64 has no entry: Intel macOS coverage
+#                              is deliberately out of the matrix (see the
+#                              matrix comment).
+#   windows-x64                the two portable Python gates only (shader-twin
+#                              lint, dead-code gate) on the runner's native
+#                              Python. See the Windows decision note below.
+#   windows-arm64              a real cross-build leg: no GitHub-hosted Windows
+#                              ARM64 runner exists, so the leg runs on
+#                              ubuntu-24.04 and cross-compiles with the
+#                              llvm-mingw toolchain (no distro package exists
+#                              for aarch64-w64-mingw32): backend cross-build +
+#                              `make windows-tds TRIPLE=win-arm64` + the
+#                              toolchain-portable gates (checkwin.py's PE
+#                              read-back - import allowlist, resources,
+#                              version - plus the two Python gates). The
+#                              sqlon-win-arm64 artifact is uploaded. No pixel
+#                              battery, no wine: RUNNING the ARM64 binaries
+#                              needs a real ARM64 Windows machine (self-hosted,
+#                              later) - wine on an x64 host cannot execute an
+#                              ARM64 PE.
+#
+# Intentionally NOT in CI v1 - all of these need hardware or infrastructure
+# the hosted runners do not provide:
+#   - the Windows VM smoke, wine, DXC-under-wine, tools/gen_dxbc.py: the D3D11
+#     pixel gate and the DXBC blob regeneration need the Windows VM (or wine).
+#     The windows-arm64 leg builds the backend and the .exe (cross-compiled)
+#     but runs none of it: no hosted ARM64 Windows runner exists, and wine on
+#     an x64 host cannot execute an ARM64 PE.
+#   - make shots / session / session-asan: the xvfb pixel-baseline battery.
+#     The baseline (test/shots.sha) is llvmpipe-on-the-dev-box specific; a
+#     different rasterizer on a runner would move pixels, not catch bugs.
+#   - make sqltest / the TDS tiers: live SQL Server instances on the
+#     developer's network, unreachable from CI.
+#   - any MSVC (cl.exe) build path: the Makefile has no MSVC rules at all.
+#
+# Windows decision note (investigated, not guessed):
+#   The only Windows build path in the Makefile that does NOT need the
+#   winbackend is `make build/win-x64/headless.exe` - the scripted-UI driver
+#   cross-compiled with mingw-w64 (SQLite + D3D11, no FreeTDS). It needs
+#   x86_64-w64-mingw32-gcc and GNU make; neither ships in the GitHub Windows
+#   runner image (which provides MSVC, Python, Git and a bare MSYS2 with no
+#   toolchain, and no make). There is no cl.exe path in the Makefile, and
+#   hand-rolling one would invent a build system. CI v1 therefore runs the
+#   two portable Python gates on Windows; provisioning mingw through the
+#   preinstalled MSYS2 (pacman) - or adding a native build path - is the v2
+#   decision. The shader-twin lint is the gate that matters most here: it is
+#   the structural cross-platform correctness gate (SYSTEM rule 8).
+#   The windows-arm64 leg is the exception to "no backend in CI": it
+#   cross-builds the whole backend + .exe on ubuntu-24.04 (cold, ~15-20 min;
+#   no cache - the leg proves the cross-build from scratch on every push, and
+#   the job's 60-minute cap covers it), then gates the PE with checkwin.py.
+#   The x64 leg stays gates-only because the x64 .exe path is proven by the
+#   release job, not by every push.
+#
+# macOS labels: macos-latest is the current arm64 label and the matrix's
+# macOS leg. macos-x64 has no entry (see the matrix comment below).
+#
+# Build layout note: every binary lands under build/<os>-<arch>/ (the triple
+# directory); the headless upload below reads build/${{ matrix.os }}-${{
+# matrix.arch }}/headless, which the Makefile's TRIPLE detection names for the
+# runner it is on.
+#
+# arm64 flag note (matrix.mflag): the glyph-digest gate (test/atlas.sha)
+# hashes rasterized coverage bytes, and FMA contraction changes them.
+# Verified locally: a -mfma build at the default -ffp-contract=fast moves
+# the digest (both gcc and clang), while -ffp-contract=off reproduces the
+# x64-recorded baseline exactly. aarch64 emits FMA at plain -O2, so the
+# arm64 entries pass OPT=-O2 -ffp-contract=off through the make variable
+# (no Makefile edit). x64 baselines carry no FMA instructions, so the x64
+# entries build with the canonical flags.
+#
+# Linux static TDS backend note (a scope decision, not a capability one):
+#   The linux CI jobs stay SQLite-only on purpose. The static FreeTDS +
+#   OpenSSL backend (tools/linuxbackend.sh, SQLO_STATIC_TDS) exists to make
+#   the RELEASE binaries self-contained - no freetds/openssl packages needed
+#   at runtime - and release.yml is its producer: it builds the backend
+#   (cached under $HOME/backend-builds, keyed on the script hash), links
+#   sqlon+headless against it statically, and gates the result with
+#   `make checkldd` (no libsybdb/libssl/libcrypto in ldd). Rebuilding it on
+#   every push would roughly double the linux jobs' time for no added
+#   coverage of the portable core - `make test` below runs on the same
+#   source either way. The static-TDS build is verified where it is
+#   produced: locally before merge (make test on the static build, the ldd
+#   gate, and the live sqltest tier) and on every release run in release.yml.
+#
+# Resources note: a fresh checkout has no gen/fonts (gitignored), so `make`
+# regenerates the embedded resources (tools/mksubset.py needs fontTools,
+# tools/bin2c.py embeds them). The glyph-digest gate is deliberately the
+# regression guard across fontTools versions (mksubset.py's own docstring),
+# so fontTools is not pinned; if a future fontTools release ever moves the
+# rasterized pixels, pin it here to the version in test/atlas.sha's history.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    # 60, not 30: the windows-arm64 leg cross-builds the backend from scratch
+    # on every push (~15-20 min cold). The cap costs the other legs nothing -
+    # none of them runs past ~15 min - it only delays failure detection there.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            runner: ubuntu-24.04
+            os: linux
+            arch: x64
+            skip: false
+            mflag: ""
+          - name: linux-arm64
+            runner: ubuntu-24.04-arm
+            os: linux
+            arch: arm64
+            skip: false
+            mflag: "OPT=-O2 -ffp-contract=off"
+          - name: macos-arm64
+            runner: macos-latest
+            os: macos
+            arch: arm64
+            skip: false
+            mflag: "OPT=-O2 -ffp-contract=off"
+          # macos-x64: no entry - Intel macOS coverage is deliberately out of
+          # the matrix (macos-latest is the arm64 leg; an Intel leg would burn
+          # mac minutes per push to reprove what arm64 already covers).
+          - name: windows-x64
+            runner: windows-latest
+            os: windows
+            arch: x64
+            skip: false
+            mflag: ""
+          # windows-arm64: no GitHub-hosted Windows ARM64 runner exists, so
+          # this leg cross-compiles on ubuntu-24.04 (llvm-mingw - no distro
+          # package exists for aarch64-w64-mingw32) and gates the result with
+          # the toolchain-portable checks. It is the one CI leg that builds a
+          # backend; see the header note.
+          - name: windows-arm64
+            runner: ubuntu-24.04
+            os: windows
+            arch: arm64
+            skip: false
+            mflag: ""
+            cross: win-arm64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # --- Linux / macOS: build + test with the Makefile's own targets -------
+      - name: Set up Python (for tools/mksubset.py's fontTools)
+        if: ${{ !matrix.skip && (matrix.os != 'windows' || matrix.cross == 'win-arm64') }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install fontTools (fresh checkout regenerates gen/fonts)
+        if: ${{ !matrix.skip && (matrix.os != 'windows' || matrix.cross == 'win-arm64') }}
+        run: python -m pip install fonttools
+
+      - name: make test (unit suites + shader-twin lint + dead code + glyph digest)
+        if: ${{ !matrix.skip && matrix.os != 'windows' }}
+        # MFLAG is empty on x64 (canonical flags) and carries the
+        # -ffp-contract=off override on arm64 (see the header note). It must
+        # stay one quoted argument: unquoted, make would read -ffp-contract=off
+        # as a -f (makefile) option.
+        env:
+          MFLAG: ${{ matrix.mflag }}
+        run: |
+          if [ -n "$MFLAG" ]; then make test "$MFLAG"; else make test; fi
+
+      # --- macOS: the phase 1 port build (RGFW Cocoa/NSOpenGL) ---------------
+      # `make sqlon-mac headless-mac` links both app binaries on macOS: the
+      # __APPLE__ branches in main_desktop.c / main_headless.c select RGFW's
+      # Cocoa/NSOpenGL path. No EGL/X11 dev packages are needed - the frameworks
+      # come from the SDK, and GL resolves from com.apple.opengl at run time.
+      # No artifact upload in phase 1: this step proves the link on both arches.
+      - name: make sqlon-mac headless-mac (the macOS GUI + driver binaries)
+        if: ${{ !matrix.skip && matrix.os == 'macos' }}
+        env:
+          MFLAG: ${{ matrix.mflag }}
+        run: |
+          if [ -n "$MFLAG" ]; then make sqlon-mac headless-mac "$MFLAG"; else make sqlon-mac headless-mac; fi
+
+      # --- Linux: build and upload the headless binary -----------------------
+      - name: Install EGL/X11 dev libraries (headless compile prerequisites)
+        if: ${{ !matrix.skip && matrix.os == 'linux' }}
+        # Complete header set for RGFW's X11/EGL path: main_headless.c defines
+        # RGFW_EGL + RGFW_IMPLEMENTATION, and RGFW auto-enables RGFW_X11 on unix.
+        # Header -> package map (verified against the ubuntu-24.04 archive for
+        # both amd64 and arm64; RGFW dlopens Xcursor/XSync/XShape at runtime, so
+        # these are compile-time headers only - no extra link flags needed):
+        #   libx11-dev        Xlib.h Xutil.h Xresource.h XKBlib.h cursorfont.h
+        #                     (also pulls x11proto-dev: Xatom.h keysymdef.h
+        #                     shapeconst.h - a hard Depends of libx11-dev)
+        #   libxrandr-dev     extensions/Xrandr.h
+        #   libxi-dev         extensions/XInput2.h
+        #   libegl1-mesa-dev  EGL/egl.h
+        #   libxcursor-dev    X11/Xcursor/Xcursor.h - was the missing one that
+        #                     broke `make headless` on both linux runners
+        #   libxext-dev       extensions/sync.h extensions/shape.h - also pulled
+        #                     transitively via libxi-dev / libxrandr-dev, listed
+        #                     explicitly so the requirement is self-documenting
+        # No libxkbcommon / Wayland packages: RGFW_WAYLAND is not defined, and
+        # the XKB path uses libx11-dev's XKBlib.h, not libxkbcommon.
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1-mesa-dev libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxext-dev
+
+      - name: make headless
+        if: ${{ !matrix.skip && matrix.os == 'linux' }}
+        env:
+          MFLAG: ${{ matrix.mflag }}
+        run: |
+          if [ -n "$MFLAG" ]; then make headless "$MFLAG"; else make headless; fi
+
+      - name: Upload headless binary
+        if: ${{ !matrix.skip && matrix.os == 'linux' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sqlon-${{ matrix.os }}-${{ matrix.arch }}
+          path: build/${{ matrix.os }}-${{ matrix.arch }}/headless
+          if-no-files-found: error
+
+      # --- Windows: the portable Python gates on the native interpreter ------
+      # (check_shaders.py and deadcode.py are pure-stdlib Python; see the
+      # header's Windows decision note for why no binary is built here.)
+      # Both gates also run on the windows-arm64 cross leg: they are pure
+      # Python and grade the source tree, not a binary.
+      - name: Shader twin lint (tools/check_shaders.py)
+        if: ${{ !matrix.skip && matrix.os == 'windows' }}
+        run: python tools/check_shaders.py
+
+      - name: Dead code gate (tools/deadcode.py)
+        if: ${{ !matrix.skip && matrix.os == 'windows' }}
+        run: |
+          python tools/deadcode.py && echo "dead code: none"
+
+      # --- Windows ARM64: the cross-build leg (ubuntu host, ARM64 target) ----
+      - name: Install the aarch64-w64-mingw32 cross toolchain (llvm-mingw)
+        if: matrix.cross == 'win-arm64'
+        # No Ubuntu or Debian package ships an aarch64-w64-mingw32 compiler
+        # (measured 2026-12-29: noble/jammy/plucky/questing and Debian
+        # trixie/bookworm carry only the i686 and x86-64 variants). llvm-mingw
+        # is the pinned clang + mingw-w64 prebuilt toolchain for this target;
+        # the same supply-chain rule tools/winbackend.sh applies to its
+        # tarballs: fixed release, sha256 verified before unpack. The
+        # aarch64-w64-mingw32-gcc/windres/strip/objdump names are the ones
+        # the Makefile and the backend script use - one toolchain compiles
+        # OpenSSL, FreeTDS and the app, which is what keeps the static link
+        # consistent.
+        run: |
+          set -e
+          V=20261215
+          F=llvm-mingw-$V-msvcrt-ubuntu-22.04-x86_64.tar.xz
+          curl -sSL -o "$RUNNER_TEMP/$F" \
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/$V/$F"
+          echo "3977993456c53a4347f444c103d84db2dc05a83e358c3a30816601ed1ad6a9a7  $RUNNER_TEMP/$F" | sha256sum -c -
+          mkdir -p "$HOME/llvm-mingw"
+          tar xJf "$RUNNER_TEMP/$F" -C "$HOME/llvm-mingw" --strip-components=1
+          "$HOME/llvm-mingw/bin/aarch64-w64-mingw32-gcc" --version | head -1
+          echo "$HOME/llvm-mingw/bin" >> "$GITHUB_PATH"
+
+      # No cache on this leg, deliberately: it proves the cross-build from a
+      # cold tree on every push (the release job caches the same backend).
+      # Cold cost: toolchain ~1 min + OpenSSL/FreeTDS ~10-15 min on the 4-core
+      # runner + the app ~2 min; the job's 60-minute cap covers it.
+      - name: make winbackend-arm64 (FreeTDS + OpenSSL cross, ~10-15 min cold)
+        if: matrix.cross == 'win-arm64'
+        run: make winbackend-arm64
+
+      - name: make windows-tds TRIPLE=win-arm64 (the static ARM64 .exe)
+        if: matrix.cross == 'win-arm64'
+        run: make windows-tds TRIPLE=win-arm64
+
+      # The PE gate on the ARM64 binary: checkwin.py reads the PE back -
+      # machine (ARM64 0xAA64 is accepted), import allowlist, resources,
+      # manifest, version. The `make checkwin` target's wine tiers are NOT run
+      # here: wine on an x64 host cannot execute an ARM64 PE (the tier would
+      # fail on the platform, not on the code).
+      - name: "checkwin (PE read-back: import allowlist, resources, version)"
+        if: matrix.cross == 'win-arm64'
+        run: |
+          python3 tools/checkwin.py build/win-arm64/sqlon.exe \
+            res/icon16.png res/icon32.png res/logo24.png res/logo48.png res/sqlon.ico
+
+      - name: Upload Windows ARM64 binary
+        if: matrix.cross == 'win-arm64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sqlon-win-arm64
+          path: build/win-arm64/sqlon.exe
+          if-no-files-found: error

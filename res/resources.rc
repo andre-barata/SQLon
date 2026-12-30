@@ -1,0 +1,73 @@
+/* SQLon - Windows executable resources: icon, version info, manifest.
+   Built by windres into build-win/appres.o and linked into build-win/sqlon.exe.
+   Only the Windows build carries a resource section.
+
+   Comments in this file use the C form only. windres accepts a semicolon
+   comment at the start of a line but chokes on one after a BLOCK statement,
+   and then reports the file as a syntax error on line 1 - which is a waste of
+   an afternoon. (Do not write the other comment form inside a comment: the
+   first characters of it end the comment.) */
+
+#include <winver.h>
+
+/* RGFW's Win32 backend loads its window-class icon from the resource NAMED
+   "RGFW_ICON" (LoadImageA(instance, "RGFW_ICON", ...) in RGFW.h) and falls
+   back to the generic IDI_APPLICATION when that lookup fails - which is why
+   the window and taskbar used to show the default icon. This named entry is
+   what feeds that lookup; the numeric entry below is what Explorer and the
+   exe properties dialog show.
+
+   The name is written as a bare identifier, not a quoted string, because the
+   two resource compilers disagree: binutils windres accepts both forms and
+   emits byte-identical objects for them (measured: sha256 of the -O coff
+   output identical for "RGFW_ICON" and RGFW_ICON), but llvm-rc - the windres
+   inside the llvm-mingw toolchain the win-arm64 leg cross-builds with -
+   rejects a quoted name outright ("expected int or identifier"). The bare
+   form is the one spelling both accept, and it produces the same UTF-16
+   string-named resource (checked with strings -e l on both objects).
+
+   Order matters: this entry must come BEFORE the numeric icon line. This
+   windres (binutils 2.47) mis-parses a quoted resource name that follows an
+   icon directive and glues it onto the icon's filename ("can't open icon
+   file `...icoRGFW_ICON'"); with the named entry first, both compile. */
+RGFW_ICON ICON "res/sqlon.ico"
+
+/* The resource ID must be numeric here. The IDI_APPICON name used in Microsoft
+   examples comes from a resource header this project does not have, and an
+   undefined symbol is a syntax error to windres. */
+1 ICON "res/sqlon.ico"
+
+/* RT_MANIFEST is 24, CREATEPROCESS_MANIFEST_RESOURCE_ID is 1. The manifest
+   asks for DPI awareness: the renderer scales its geometry and glyph atlas by
+   the DPI of the monitor, so the process has to be told the real resolution
+   rather than have a 96 DPI bitmap stretched over it. */
+1 24 "res/sqlon.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION    0,1,0,0
+ PRODUCTVERSION 0,1,0,0
+ FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK
+ FILEFLAGS      0
+ FILEOS         VOS_NT_WINDOWS32
+ FILETYPE       VFT_APP
+ FILESUBTYPE    VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b4"
+        BEGIN
+            VALUE "CompanyName",      "SQLon"
+            VALUE "FileDescription",  "SQLon - SQL editor"
+            VALUE "FileVersion",      "0.1.0.0"
+            VALUE "InternalName",     "SQLon"
+            VALUE "LegalCopyright",   "Copyright (C) 2025"
+            VALUE "OriginalFilename", "SQLon.exe"
+            VALUE "ProductName",      "SQLon"
+            VALUE "ProductVersion",   "0.1.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
