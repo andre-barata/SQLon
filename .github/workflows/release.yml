@@ -84,14 +84,20 @@
 #     Appending rather than failing so a re-run of the same version still
 #     produces a release; the notice + the tag itself record what happened.
 #
-# The Windows binaries are signed with an Open Source Developer certificate
-# (subject Open Source Developer Andre Barata), signed manually outside
-# this workflow; the certificate has not yet built enough reputation to
-# bypass SmartScreen, so a first-run warning is still expected. The macOS
-# ones carry an AD-HOC signature only (required to run at all on arm64, and
-# no trust anchor either way) and the Linux ones are unsigned; OS-level
-# warnings on first run are expected there too. Notarization stays deferred
-# until an Apple Developer account exists.
+# CI ships the Windows binaries UNSIGNED: CI holds no certificate, and
+# signing is a manual step on the operator's machine with a signing script
+# that deliberately lives OUTSIDE the repo (it carries the PAT, so it is
+# never committed - on the dev box it is ~/sign-release.ps1). The script
+# signs the draft's two Windows assets,
+# re-uploads them, and rewrites the draft's release notes (the draft body
+# carries the marker "**These binaries are UNSIGNED**" that the script
+# keys on). After signing, the certificate (subject Open Source Developer
+# Andre Barata) still has not built enough reputation to bypass
+# SmartScreen, so a first-run warning is expected. The macOS ones carry
+# an AD-HOC signature only (required to run at all on arm64, and no trust
+# anchor either way) and the Linux ones are unsigned; OS-level warnings on
+# first run are expected there too. Notarization stays deferred until an
+# Apple Developer account exists.
 #
 # Style note: mirrors ci.yml (matrix shape, MFLAG quoting, apt package set
 # with the header->package map rationale, artifact upload convention).
@@ -625,12 +631,10 @@ jobs:
             echo
             echo "Distributable binaries, built by this workflow run."
             echo
-            echo "**Windows binaries are signed with an Open Source Certificate**"
-            echo "(subject: Open Source Developer Andre Barata). The certificate has not"
-            echo "yet built enough reputation to bypass Windows SmartScreen, so a"
-            echo "first-run warning is still expected - it is not corruption. The"
-            echo "macOS binaries carry an ad-hoc signature only and the Linux ones"
-            echo "are unsigned; OS-level warnings on first run are expected there too."
+            echo "**These binaries are UNSIGNED** - the Windows binaries have not"
+            echo "been code-signed yet (signing is a manual step on the operator's"
+            echo "machine), so Windows SmartScreen / macOS Gatekeeper / Linux"
+            echo "package warnings on first run are expected, not corruption."
             echo
             echo "| File | SHA-256 |"
             echo "| --- | --- |"

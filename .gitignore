@@ -37,3 +37,7 @@ sqlodbg.log
 
 # test/conn/connections.ini is a clean fixture (the format has no password
 # key); local variants with real passwords must stay untracked
+
+# The signing script carries the PAT - it lives OUTSIDE the tree (~/ on the
+# dev box); this guard stops it ever being committed if copied back in.
+tools/sign-release.ps1
