@@ -15,18 +15,18 @@
                                       user-accepted)
 
   Source shader header : libs/engine/ng_shaders_dx11.h
-  Source sha256        : 3b487983aadeb52627eec089b206c253fa938cd2a92f06453a35fd8642c9f790
+  Source sha256        : ac1055d50076420100f03cc890a3f92db674f91e75b2405a333633809af704cf
   Compiler             : d3dcompiler_43.dll D3DCompile (FXC,
                          DirectX June 2010 redist) under wine;
                          targets vs_4_0 / ps_4_0, entry "main"
-  Generated            : 2026-12-15 23:55 UTC
+  Generated            : 2026-12-30 10:23 UTC
 
   License: zlib/libpng. (c) 2026 André Barata.
 */
 #ifndef NG_SHADERS_DXBC_H
 #define NG_SHADERS_DXBC_H
 
-#define NG_DXBC_SRC_SHA256 "3b487983aadeb52627eec089b206c253fa938cd2a92f06453a35fd8642c9f790"
+#define NG_DXBC_SRC_SHA256 "ac1055d50076420100f03cc890a3f92db674f91e75b2405a333633809af704cf"
 
 /* ng_sh_dx11_main_vs (no defines) -> vs_4_0, 992 bytes of DXBC */
 static const unsigned char ng_dxbc_main_vs[] = {
