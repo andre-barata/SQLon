@@ -24,9 +24,9 @@ No embedded browser/webview for low latency/minimum resource usage.
 ![window](./res/SQLon01.gif)
 
 [Prebuilt binaries](https://github.com/andre-barata/sqlon/releases)
- * Windows (x64 / arm64)
- * Linux (x64 / arm64)
- * MacOS (x64 / arm64)
+ * Windows ([x64](https://github.com/andre-barata/SQLon/releases/download/untagged-3ea0e63deb2abe57d5cc/sqlon-windows-x64.exe) / [arm64](https://github.com/andre-barata/SQLon/releases/download/untagged-3ea0e63deb2abe57d5cc/sqlon-windows-arm64.exe))
+ * Linux ([x64](https://github.com/andre-barata/SQLon/releases/download/untagged-3ea0e63deb2abe57d5cc/sqlon-linux-x64) / [arm64](https://github.com/andre-barata/SQLon/releases/download/untagged-3ea0e63deb2abe57d5cc/sqlon-linux-arm64))
+ * MacOS ([x64](https://github.com/andre-barata/SQLon/releases/download/untagged-3ea0e63deb2abe57d5cc/sqlon-macos-x64) / [arm64](https://github.com/andre-barata/SQLon/releases/download/untagged-3ea0e63deb2abe57d5cc/sqlon-macos-arm64))
 
 ## Build
 
